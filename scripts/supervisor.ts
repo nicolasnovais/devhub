@@ -9,9 +9,17 @@ const dataDir = process.env.DEVHUB_DATA ?? join(root, 'data');
 const logsDir = join(dataDir, 'logs');
 const noBrowser = process.argv.includes('--no-browser');
 mkdirSync(logsDir, { recursive: true });
-for (const f of expiredLogs(readdirSync(logsDir), new Date())) rmSync(join(logsDir, f), { force: true });
 
-const log = (line: string) => appendFileSync(join(logsDir, logFileName(new Date())), `[${new Date().toISOString()}] ${line}\n`);
+let logDay = '';
+const log = (line: string) => {
+  const name = logFileName(new Date());
+  if (name !== logDay) {
+    logDay = name;
+    for (const f of expiredLogs(readdirSync(logsDir), new Date())) rmSync(join(logsDir, f), { force: true });
+  }
+  const safe = line.replace(/([?&]t=)[0-9a-f]+/gi, '$1***');
+  appendFileSync(join(logsDir, name), `[${new Date().toISOString()}] ${safe}\n`);
+};
 
 const readConfig = (): { token: string; port: number } | null => {
   try {
