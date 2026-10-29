@@ -8,20 +8,24 @@ import { useFx } from './fx.ts';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+let inFlight = false;
+
 export async function switchWorkspace(id: string): Promise<void> {
   const ws = useWorkspaces.getState();
-  if (id === ws.activeId || ws.switching) return;
+  if (inFlight || id === ws.activeId || ws.switching) return;
+  inFlight = true;
   const reduced = reducedMotionNow();
   const fx = useFx.getState();
-  if (!reduced) fx.sweep();
-  playSound('whoosh');
-  useScene.getState().pulse();
-  fx.setLeaving(true);
-  await sleep(reduced ? 0 : 260);
   try {
+    if (!reduced) fx.sweep();
+    playSound('whoosh');
+    useScene.getState().pulse();
+    fx.setLeaving(true);
+    await sleep(reduced ? 0 : 260);
     await ws.switchTo(id);
   } finally {
     fx.setLeaving(false);
+    inFlight = false;
   }
   useScene.getState().setCameraIndex(useWorkspaces.getState().activeIndex());
 }

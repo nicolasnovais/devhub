@@ -71,4 +71,20 @@ describe('workspaces store', () => {
     expect(api.patchWorkspace).toHaveBeenCalledWith('b', { position: 0 });
     expect(api.patchWorkspace).toHaveBeenCalledWith('a', { position: 1 });
   });
+
+  it('concurrent switches never overwrite the layout of an intermediate workspace', async () => {
+    const C = { id: 'c', name: 'Extra', position: 2 };
+    vi.mocked(api.listWorkspaces).mockResolvedValue([A, B, C]);
+    const stop = initPersistence(vi.fn());
+    await useWorkspaces.getState().load();
+    const first = useWorkspaces.getState().switchTo('b');
+    const second = useWorkspaces.getState().switchTo('c');
+    await Promise.all([first, second]);
+    await new Promise((r) => setTimeout(r, 700));
+    expect(useWorkspaces.getState().activeId).toBe('c');
+    expect(useWorkspaces.getState().switching).toBe(false);
+    const savedToB = vi.mocked(api.putWindows).mock.calls.filter(([id]) => id === 'b');
+    expect(savedToB).toEqual([]);
+    stop();
+  });
 });

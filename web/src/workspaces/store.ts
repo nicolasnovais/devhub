@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { Workspace } from '../../../shared/types.ts';
 import { api } from '../lib/api.ts';
+import { useScene } from '../scene/store.ts';
 import { useWm } from '../wm/store.ts';
 import { createSaver, type Saver } from './persist.ts';
 
@@ -22,6 +23,9 @@ const recall = (): string | null => {
 };
 
 let saver: Saver | null = null;
+let switchSeq = 0;
+// Number of switches in progress; the persistence subscriber ignores layout changes while it is above zero.
+let loading = 0;
 
 type WsStore = {
   list: Workspace[];
@@ -51,15 +55,19 @@ export const useWorkspaces = create<WsStore>((set, get) => ({
 
   async switchTo(id) {
     if (id === get().activeId) return;
+    const seq = ++switchSeq;
+    loading++;
     set({ switching: true });
     try {
       await flushLayout();
       const rows = await api.getWindows(id);
+      if (seq !== switchSeq) return; // a newer switch took over
       useWm.getState().load(rows);
       set({ activeId: id });
       remember(id);
     } finally {
-      set({ switching: false });
+      loading--;
+      if (seq === switchSeq) set({ switching: false });
     }
   },
 
@@ -83,6 +91,7 @@ export const useWorkspaces = create<WsStore>((set, get) => ({
     }
     await api.deleteWorkspace(id);
     set((s) => ({ list: s.list.filter((w) => w.id !== id) }));
+    useScene.getState().setCameraIndex(get().activeIndex());
     return 'ok';
   },
 
@@ -95,6 +104,7 @@ export const useWorkspaces = create<WsStore>((set, get) => ({
     list.splice(toIndex, 0, ws);
     const next = list.map((w, position) => ({ ...w, position }));
     set({ list: next });
+    useScene.getState().setCameraIndex(get().activeIndex());
     for (const w of next) {
       const old = original.find((x) => x.id === w.id)!;
       if (old.position !== w.position) await api.patchWorkspace(w.id, { position: w.position });
@@ -109,7 +119,7 @@ export function initPersistence(onError: (e: unknown) => void): () => void {
   const unsub = useWm.subscribe((s, prev) => {
     if (s.wins === prev.wins && s.order === prev.order) return;
     const { activeId, switching } = useWorkspaces.getState();
-    if (activeId && !switching) saver?.schedule(activeId, useWm.getState().serialize());
+    if (activeId && !switching && loading === 0) saver?.schedule(activeId, useWm.getState().serialize());
   });
   return () => {
     unsub();
