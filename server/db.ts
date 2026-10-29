@@ -1,0 +1,47 @@
+import { randomUUID } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+
+export type Db = DatabaseSync;
+
+const MIGRATIONS: string[] = [
+  `CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+   CREATE TABLE workspaces (id TEXT PRIMARY KEY, name TEXT NOT NULL, position INTEGER NOT NULL, created_at TEXT NOT NULL);
+   CREATE TABLE windows (
+     id TEXT PRIMARY KEY,
+     workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+     app_id TEXT NOT NULL,
+     x REAL NOT NULL, y REAL NOT NULL, w REAL NOT NULL, h REAL NOT NULL,
+     z INTEGER NOT NULL,
+     state TEXT NOT NULL,
+     snap TEXT,
+     props TEXT NOT NULL DEFAULT '{}'
+   );
+   CREATE TABLE notifications (
+     id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL,
+     created_at TEXT NOT NULL, read INTEGER NOT NULL DEFAULT 0
+   );`,
+];
+
+export function openDb(file: string): Db {
+  const db = new DatabaseSync(file);
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+  db.exec('CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL);');
+  const row = db.prepare('SELECT version FROM schema_version').get() as { version: number } | undefined;
+  if (!row) db.prepare('INSERT INTO schema_version (version) VALUES (0)').run();
+  for (let v = row?.version ?? 0; v < MIGRATIONS.length; v++) {
+    db.exec('BEGIN');
+    try {
+      db.exec(MIGRATIONS[v]);
+      db.prepare('UPDATE schema_version SET version = ?').run(v + 1);
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+  }
+  const { n } = db.prepare('SELECT COUNT(*) AS n FROM workspaces').get() as { n: number };
+  if (n === 0) {
+    db.prepare('INSERT INTO workspaces (id, name, position, created_at) VALUES (?, ?, 0, ?)').run(randomUUID(), 'Geral', new Date().toISOString());
+  }
+  return db;
+}
