@@ -37,15 +37,28 @@ export function SceneHost() {
     const create = () => {
       if (creating || scene.current) return;
       creating = true;
-      void import('./CoreScene.ts').then(({ CoreScene }) => {
-        if (disposed || !canvas.current) return;
-        const s = new CoreScene(canvas.current);
-        scene.current = s;
-        s.setReducedMotion(reducedMotionNow());
-        s.setCamera(cameraForIndex(useScene.getState().cameraIndex));
-        s.onFirstFrame(() => useScene.getState().setStatus('ready'));
-        apply();
-      });
+      const fail = (err: unknown) => {
+        creating = false;
+        scene.current = null;
+        if (disposed) return;
+        useScene.getState().setStatus('fallback');
+        setOff(true);
+        void notify('warn', '3D indisponível', `Não consegui iniciar o núcleo 3D (${err instanceof Error ? err.message : String(err)}). O DEVHUB segue com fundo estático.`);
+      };
+      void import('./CoreScene.ts')
+        .then(({ CoreScene }) => {
+          if (disposed || !canvas.current) {
+            creating = false;
+            return;
+          }
+          const s = new CoreScene(canvas.current);
+          scene.current = s;
+          s.setReducedMotion(reducedMotionNow());
+          s.setCamera(cameraForIndex(useScene.getState().cameraIndex));
+          s.onFirstFrame(() => useScene.getState().setStatus('ready'));
+          apply();
+        })
+        .catch(fail);
     };
     const apply = () => {
       const { settings } = useSettings.getState();

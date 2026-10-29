@@ -162,3 +162,38 @@ h1, h2, h3 { font-family: var(--head); font-weight: 600; }
     repeating-linear-gradient(90deg, rgba(255, 0, 60, 0.04) 0 1px, transparent 1px 40px),
     #07020a;
 }
+
+/* ───── boot ───── */
+.boot { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; }
+.boot .half { position: absolute; left: 0; right: 0; height: 50%; background: var(--bg); transition: transform 0.9s var(--ease); }
+.boot .half.t { top: 0; } .boot .half.b { bottom: 0; }
+.boot .seam { position: absolute; left: 0; right: 0; top: 50%; height: 2px; background: var(--y); box-shadow: 0 0 18px var(--y); transform: scaleX(0); transition: transform 0.4s var(--ease), opacity 0.6s 0.3s; }
+.boot.open .seam { transform: scaleX(1); opacity: 0; }
+.boot.open .half.t { transform: translateY(-100%); transition-delay: 0.2s; }
+.boot.open .half.b { transform: translateY(100%); transition-delay: 0.2s; }
+.boot.open .boot-ui { opacity: 0; transform: scale(1.06); }
+.boot-ui { position: relative; z-index: 2; width: min(540px, calc(100vw - 32px)); transition: opacity 0.4s, transform 0.8s var(--ease); }
+.boot-logo { display: flex; align-items: center; gap: 16px; margin-bottom: 26px; }
+.boot-logo svg { width: 64px; height: 64px; }
+.boot-logo .hex { stroke-dasharray: 240; stroke-dashoffset: 240; animation: draw 1.2s var(--ease) forwards; }
+.boot-logo .dh { opacity: 0; animation: fade 0.4s 0.9s forwards; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+@keyframes fade { to { opacity: 1; } }
+.boot-logo h1 { font-size: 30px; letter-spacing: 3px; color: var(--y); }
+.boot-logo p { color: var(--sub); }
+.boot-lines { list-style: none; min-height: 190px; display: flex; flex-direction: column; gap: 4px; }
+.boot-lines li { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: baseline; color: var(--sub); animation: line-in 0.25s var(--ease); }
+.boot-lines .dots { border-bottom: 1px dotted var(--line); transform: translateY(-4px); }
+.boot-lines li.ok b { color: var(--cyan); }
+.boot-lines li.running b { color: var(--y); }
+.boot-lines li.fail span:first-child, .boot-lines li.fail b { color: var(--red); }
+.boot-lines em { grid-column: 1 / -1; color: var(--red); font-style: normal; padding-left: 14px; }
+@keyframes line-in { from { opacity: 0; transform: translateX(-8px); } }
+.boot-bar { height: 4px; background: rgba(255, 255, 255, 0.08); margin-top: 16px; }
+.boot-bar i { display: block; height: 100%; background: var(--y); box-shadow: 0 0 12px var(--y); transition: width 0.25s linear; }
+.boot-foot { display: flex; justify-content: space-between; margin: 10px 0 14px; color: var(--mute); font-size: 12px; }
+.welcome { margin-top: 18px; text-align: center; font: 600 22px var(--head); opacity: 0; transition: opacity 0.4s; }
+.welcome.on { opacity: 1; }
+.welcome b { color: var(--y); }
+.boot-hint { position: fixed; bottom: 18px; left: 0; right: 0; text-align: center; color: var(--mute); font-size: 11px; }
+@media (prefers-reduced-motion: reduce) { .boot-logo .hex, .boot-logo .dh { animation-duration: 0.01s; } }
