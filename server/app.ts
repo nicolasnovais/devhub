@@ -4,6 +4,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import type { Health } from '../shared/types.ts';
 import type { Bus } from './bus.ts';
 import type { Db } from './db.ts';
+import { registerRoutes } from './routes.ts';
 
 export type AppOptions = {
   db: Db;
@@ -89,6 +90,7 @@ export async function buildApp(o: AppOptions): Promise<FastifyInstance> {
     uptime: Math.round((Date.now() - started) / 1000),
   }));
 
+  registerRoutes(app);
   return app;
 }
 
