@@ -1,4 +1,5 @@
-// web/src/App.tsx (replaced in Task 17)
+// TEMPORARY (Task 16 check): Task 17 replaces this file
+import { SceneHost } from './scene/SceneHost.tsx';
 export function App() {
-  return <div style={{ padding: 24, fontFamily: 'var(--head)', color: 'var(--y)', fontSize: 24 }}>DEVHUB OS</div>;
+  return <SceneHost />;
 }
