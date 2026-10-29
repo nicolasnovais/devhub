@@ -103,8 +103,12 @@ export const useWm = create<WmState>((set, get) => {
     },
 
     toggleMaximize(id) {
-      const w = get().wins[id];
+      let w = get().wins[id];
       if (!w) return;
+      if (w.state === 'minimized') {
+        get().restore(id);
+        w = get().wins[id];
+      }
       if (w.state === 'maximized') return get().restore(id);
       patch(id, { state: 'maximized', snap: null, prev: w.state === 'normal' ? w.rect : w.prev });
       get().focus(id);
@@ -123,8 +127,12 @@ export const useWm = create<WmState>((set, get) => {
     },
 
     snapTo(id, zone) {
-      const w = get().wins[id];
+      let w = get().wins[id];
       if (!w) return;
+      if (w.state === 'minimized') {
+        get().restore(id);
+        w = get().wins[id];
+      }
       if (zone === 'max') {
         if (w.state !== 'maximized') get().toggleMaximize(id);
         return;
@@ -149,7 +157,9 @@ export const useWm = create<WmState>((set, get) => {
       const sorted = [...rows].sort((a, b) => a.z - b.z);
       const wins: Record<string, Win> = {};
       for (const r of sorted) {
-        wins[r.id] = { id: r.id, appId: r.appId, rect: { x: r.x, y: r.y, w: r.w, h: r.h }, prev: null, state: r.state, resume: 'normal', snap: r.snap, props: r.props ?? {} };
+        const snap = r.state === 'normal' || r.state === 'maximized' ? null : r.snap;
+        const resume: WinState = r.state === 'minimized' && snap ? 'snapped' : 'normal';
+        wins[r.id] = { id: r.id, appId: r.appId, rect: { x: r.x, y: r.y, w: r.w, h: r.h }, prev: null, state: r.state, resume, snap, props: r.props ?? {} };
       }
       const order = sorted.map((r) => r.id);
       set({ wins, order, focused: topVisible(order, wins) });

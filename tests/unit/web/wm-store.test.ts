@@ -73,4 +73,28 @@ describe('window store', () => {
     expect(wm().focused).toBe(a);
     expect(wm().wins[a].props).toEqual({ tab: 1 });
   });
+
+  it('load normalizes a minimized snapped row so restore re-snaps', () => {
+    const row = { id: 'm1', appId: 'x', x: 0, y: 0, w: 0.5, h: 1, z: 0, state: 'minimized' as const, snap: 'left' as const, props: {} };
+    wm().load([row]);
+    expect(wm().wins.m1).toMatchObject({ state: 'minimized', snap: 'left', resume: 'snapped' });
+    wm().restore('m1');
+    expect(wm().wins.m1).toMatchObject({ state: 'snapped', snap: 'left' });
+  });
+
+  it('load drops snap from normal rows', () => {
+    const row = { id: 'n1', appId: 'x', x: 0.1, y: 0.1, w: 0.4, h: 0.4, z: 0, state: 'normal' as const, snap: 'right' as const, props: {} };
+    wm().load([row]);
+    expect(wm().wins.n1).toMatchObject({ state: 'normal', snap: null });
+  });
+
+  it('snapTo on a minimized window restores it first', () => {
+    const a = wm().open('x', { size: { w: 0.4, h: 0.5 } });
+    const before = wm().wins[a].rect;
+    wm().minimize(a);
+    wm().snapTo(a, 'right');
+    expect(wm().wins[a]).toMatchObject({ state: 'snapped', snap: 'right' });
+    wm().restore(a);
+    expect(wm().wins[a]).toMatchObject({ state: 'normal', snap: null, rect: before });
+  });
 });
