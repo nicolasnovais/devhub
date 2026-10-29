@@ -51,5 +51,5 @@ export const DEFAULT_SETTINGS: Settings = {
   probedQuality: null,
 };
 
-export type Health = { ok: boolean; db: boolean; version: string; uptime: number };
+export type Health = { ok: boolean; db: boolean; version: string; uptime: number; dbError?: string; dbPath?: string };
 export type SystemInfo = { version: string; uptime: number; dataDir: string; autostart: boolean };

@@ -8,7 +8,10 @@ import { registerRoutes } from './routes.ts';
 import { registerWs } from './ws.ts';
 
 export type AppOptions = {
-  db: Db;
+  db: Db | null;
+  /** Set when the database could not be opened: the app runs degraded (health only). */
+  dbError?: string;
+  dbPath?: string;
   bus: Bus;
   token: string;
   allowedOrigins: string[];
@@ -18,7 +21,11 @@ export type AppOptions = {
 };
 
 export const COOKIE = 'devhub';
-export const allowedOrigins = (port: number): string[] => [`http://127.0.0.1:${port}`, `http://localhost:${port}`, 'http://127.0.0.1:5173', 'http://localhost:5173'];
+export const allowedOrigins = (port: number, dev = false): string[] => [
+  `http://127.0.0.1:${port}`,
+  `http://localhost:${port}`,
+  ...(dev ? ['http://127.0.0.1:5173', 'http://localhost:5173'] : []),
+];
 export const ALLOWED_ORIGINS = allowedOrigins(7777);
 const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
@@ -43,7 +50,8 @@ function normalizePath(url: string): string | null {
   }
 }
 
-function dbOk(db: Db): boolean {
+function dbOk(db: Db | null): boolean {
+  if (!db) return false;
   try {
     db.prepare('SELECT 1').get();
     return true;
@@ -71,17 +79,22 @@ export async function buildApp(o: AppOptions): Promise<FastifyInstance> {
     }
     if (path === null) return reply.code(400).send({ error: 'bad_path' });
     if (req.method === 'GET' && path === '/auth') return;
-    if (safeEqual(req.cookies[COOKIE], o.token)) return;
-    if (path.startsWith('/api/') || path === '/ws') {
-      return reply.code(401).send({ error: 'unauthorized' });
+    if (!safeEqual(req.cookies[COOKIE], o.token)) {
+      if (path.startsWith('/api/') || path === '/ws') {
+        return reply.code(401).send({ error: 'unauthorized' });
+      }
+      return reply.code(401).type('text/html').send(DENIED);
     }
-    return reply.code(401).type('text/html').send(DENIED);
+    // Degraded mode (database failed to open): only the health endpoint answers.
+    if (!o.db && (path === '/ws' || (path.startsWith('/api/') && path !== '/api/health'))) {
+      return reply.code(503).send({ error: 'db_unavailable' });
+    }
   });
 
   app.get('/auth', async (req, reply) => {
     const { t } = req.query as { t?: string };
     if (!safeEqual(t, o.token)) return reply.code(401).type('text/html').send(DENIED);
-    reply.setCookie(COOKIE, o.token, { httpOnly: true, sameSite: 'strict', path: '/' });
+    reply.setCookie(COOKIE, o.token, { httpOnly: true, sameSite: 'strict', path: '/', maxAge: 60 * 60 * 24 * 400 });
     return reply.redirect('/');
   });
 
@@ -90,9 +103,10 @@ export async function buildApp(o: AppOptions): Promise<FastifyInstance> {
     db: dbOk(o.db),
     version: o.version,
     uptime: Math.round((Date.now() - started) / 1000),
+    ...(o.db ? {} : { dbError: o.dbError ?? 'unknown', dbPath: o.dbPath }),
   }));
 
-  registerRoutes(app);
+  if (o.db) registerRoutes(app);
   return app;
 }
 

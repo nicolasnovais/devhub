@@ -17,7 +17,7 @@ function buildChecks(): Check[] {
   let health: Health | null = null;
   return [
     { id: 'server', label: 'servidor', run: async () => { health = await api.health(); } },
-    { id: 'db', label: 'banco de dados', run: async () => { if (!health?.db) throw new Error('banco indisponível: verifique data/devhub.db'); } },
+    { id: 'db', label: 'banco de dados', run: async () => { if (!health?.db) throw new Error(`banco indisponível: ${health?.dbPath ?? 'data/devhub.db'} — ${health?.dbError ?? 'erro desconhecido'}`); } },
     { id: 'settings', label: 'configurações', run: () => useSettings.getState().load() },
     { id: 'ws', label: 'canal ao vivo', run: () => waitFor(() => useTelemetry.getState().status === 'open', 6000) },
     { id: 'telemetry', label: 'telemetria', run: () => waitFor(() => useTelemetry.getState().data !== null, 6000) },

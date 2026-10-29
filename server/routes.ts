@@ -41,7 +41,8 @@ const windowsSchema = {
 } as const;
 
 export function registerRoutes(app: FastifyInstance): void {
-  const { db, bus } = app.devhub;
+  const { bus } = app.devhub;
+  const db = app.devhub.db!; // routes are only registered when the database opened
   type IdParams = { Params: { id: string } };
 
   app.get('/api/settings', async () => repo.getSettings(db));
