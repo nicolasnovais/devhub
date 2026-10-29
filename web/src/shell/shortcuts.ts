@@ -35,9 +35,9 @@ export function useShortcuts(): void {
       }
       if (e.altKey && !e.ctrlKey && ARROWS.has(e.key)) {
         const wm = useWm.getState();
+        e.preventDefault();
         const id = wm.focused;
         if (!id) return;
-        e.preventDefault();
         const w = wm.wins[id];
         const current = w.state === 'maximized' ? 'max' : w.snap;
         const r = keySnap(current, e.key as 'ArrowLeft');

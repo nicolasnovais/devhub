@@ -92,7 +92,7 @@ export const useWm = create<WmState>((set, get) => {
     },
 
     focus(id) {
-      set((s) => (s.wins[id] ? { order: [...s.order.filter((x) => x !== id), id], focused: id } : s));
+      set((s) => (s.wins[id] && !(s.focused === id && s.order[s.order.length - 1] === id) ? { order: [...s.order.filter((x) => x !== id), id], focused: id } : s));
     },
 
     minimize(id) {

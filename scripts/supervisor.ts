@@ -36,6 +36,18 @@ const portOpen = (port: number) =>
     s.once('error', () => done(false));
   });
 
+/** True only when the listener answers like DEVHUB: GET /api/health without cookie is 401 {error:'unauthorized'}. */
+async function isDevhub(port: number): Promise<boolean> {
+  try {
+    const res = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(3000) });
+    if (res.status !== 401) return false;
+    const body = (await res.json()) as { error?: string };
+    return body.error === 'unauthorized';
+  } catch {
+    return false;
+  }
+}
+
 async function waitPort(port: number, timeoutMs = 20_000): Promise<boolean> {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
@@ -59,7 +71,7 @@ function openBrowser(): void {
     existsSync,
   );
   if (!exe) return log('nenhum Chrome/Edge encontrado; abra o link manualmente');
-  spawn(exe, [`--app=http://127.0.0.1:${cfg.port}/auth?t=${cfg.token}`, '--start-maximized'], { detached: true, stdio: 'ignore' }).unref();
+  spawn(exe, [`--app=http://127.0.0.1:${cfg.port}/auth?t=${cfg.token}`, '--start-maximized'], { detached: true, stdio: 'ignore' }).on('error', (e) => log(`falha ao abrir o navegador: ${e.message}`)).unref();
   log(`navegador aberto: ${exe}`);
 }
 
@@ -68,6 +80,7 @@ let opened = false;
 
 function start(): void {
   const child = spawn(process.execPath, [join(root, 'server', 'index.ts')], { cwd: root, windowsHide: true, env: process.env });
+  child.on('error', (e) => log(`ERRO ao iniciar o servidor: ${e.message}`));
   child.stdout.on('data', (d) => log(String(d).trimEnd()));
   child.stderr.on('data', (d) => log(`ERRO ${String(d).trimEnd()}`));
   child.on('exit', (code) => {
@@ -90,8 +103,12 @@ function start(): void {
 
 const port = Number(process.env.DEVHUB_PORT ?? readConfig()?.port ?? 7777);
 if (await portOpen(port)) {
-  log('servidor já estava rodando; só abrindo o navegador');
-  openBrowser();
+  if (await isDevhub(port)) {
+    log('servidor já estava rodando; só abrindo o navegador');
+    openBrowser();
+  } else {
+    log(`porta ${port} ocupada por outro programa (não é o DEVHUB); não abri o navegador`);
+  }
 } else {
   log('supervisor iniciado');
   start();
