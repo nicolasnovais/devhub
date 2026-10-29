@@ -21,7 +21,7 @@ function buildChecks(): Check[] {
     { id: 'settings', label: 'configurações', run: () => useSettings.getState().load() },
     { id: 'ws', label: 'canal ao vivo', run: () => waitFor(() => useTelemetry.getState().status === 'open', 6000) },
     { id: 'telemetry', label: 'telemetria', run: () => waitFor(() => useTelemetry.getState().data !== null, 6000) },
-    { id: 'scene', label: 'núcleo 3D', run: () => waitFor(() => useScene.getState().status !== 'loading', 9000) },
+    { id: 'scene', label: 'núcleo 3D', run: () => waitFor(() => useScene.getState().status !== 'loading' || document.hidden, 9000) },
     { id: 'workspaces', label: 'espaços de trabalho', run: async () => { await Promise.all([useWorkspaces.getState().load(), useNotify.getState().load()]); } },
   ];
 }

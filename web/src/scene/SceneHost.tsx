@@ -35,6 +35,17 @@ export function SceneHost() {
     let failed = false;
     let lastInput = Date.now();
     const bump = () => { lastInput = Date.now(); };
+    const currentQuality = () => {
+      const { settings } = useSettings.getState();
+      return decideQuality({
+        setting: settings.quality,
+        probed: settings.probedQuality,
+        webgl: true,
+        hidden: document.hidden,
+        idleMs: Date.now() - lastInput,
+        maximized: Object.values(useWm.getState().wins).some((w) => w.state === 'maximized'),
+      });
+    };
     const create = () => {
       if (failed || creating || scene.current) return;
       creating = true;
@@ -50,7 +61,7 @@ export function SceneHost() {
       };
       void import('./CoreScene.ts')
         .then(({ CoreScene }) => {
-          if (disposed || !canvas.current) {
+          if (disposed || !canvas.current || currentQuality().level === 'off') {
             creating = false;
             return;
           }
@@ -58,22 +69,14 @@ export function SceneHost() {
           scene.current = s;
           s.setReducedMotion(reducedMotionNow());
           s.setCamera(cameraForIndex(useScene.getState().cameraIndex));
-          s.onFirstFrame(() => useScene.getState().setStatus('ready'));
+          // Ready once constructed: a hidden/occluded window keeps the scene paused and would never draw a first frame.
+          useScene.getState().setStatus('ready');
           apply();
         })
         .catch(fail);
     };
     const apply = () => {
-      const { settings } = useSettings.getState();
-      const wm = useWm.getState();
-      const out = decideQuality({
-        setting: settings.quality,
-        probed: settings.probedQuality,
-        webgl: true,
-        hidden: document.hidden,
-        idleMs: Date.now() - lastInput,
-        maximized: Object.values(wm.wins).some((w) => w.state === 'maximized'),
-      });
+      const out = currentQuality();
       setOff(out.level === 'off' || failed);
       if (out.level === 'off' && useScene.getState().status === 'loading') useScene.getState().setStatus('fallback');
       if (out.level !== 'off') create();
