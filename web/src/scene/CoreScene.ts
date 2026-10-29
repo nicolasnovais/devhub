@@ -39,6 +39,14 @@ export class CoreScene {
   #clock = new THREE.Clock();
   #raf = 0;
   #fps = 60;
+  #reqFps = 60;
+  #probing = false;
+  #probeAbort = false;
+  #disposed = false;
+  #level: 'full' | 'eco' | null = null;
+  #size = { w: 0, h: 0, pr: 0 };
+  #pmrem: THREE.PMREMGenerator;
+  #envTex: THREE.Texture;
   #lastRender = 0;
   #paused = false;
   #reduced = false;
@@ -69,7 +77,9 @@ export class CoreScene {
     const s = this.#scene;
     s.background = new THREE.Color(0x07020a);
     s.fog = new THREE.Fog(0x07020a, 12, 34);
-    s.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture;
+    this.#pmrem = new THREE.PMREMGenerator(r);
+    this.#envTex = this.#pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    s.environment = this.#envTex;
     s.environmentIntensity = 0.35;
     this.#camera.position.copy(this.#camPos);
 
@@ -314,6 +324,8 @@ export class CoreScene {
   }
 
   setLevel(level: 'full' | 'eco') {
+    if (level === this.#level) return;
+    this.#level = level;
     const full = level === 'full';
     this.#mirror.visible = full;
     this.#tint.material.opacity = full ? 0.82 : 1;
@@ -335,14 +347,18 @@ export class CoreScene {
   }
 
   setFps(fps: number) {
-    this.#fps = Math.max(1, fps);
+    this.#reqFps = Math.max(1, fps);
+    if (!this.#probing) this.#fps = this.#reqFps;
   }
 
   setPaused(paused: boolean) {
     if (paused === this.#paused) return;
     this.#paused = paused;
-    if (paused) cancelAnimationFrame(this.#raf);
-    else {
+    if (paused) {
+      this.#probeAbort = true;
+      cancelAnimationFrame(this.#raf);
+    }
+    else if (!this.#disposed) {
       this.#clock.getDelta();
       this.#loop();
     }
@@ -362,19 +378,28 @@ export class CoreScene {
     this.#pulse = 1;
   }
 
-  measureFps(ms: number): Promise<number> {
-    const before = this.#fps;
+  /** Uncapped fps sample; resolves null (discard) if hidden, paused or disposed meanwhile. */
+  measureFps(ms: number): Promise<number | null> {
+    if (this.#paused || this.#disposed || this.#probing || document.hidden) return Promise.resolve(null);
+    this.#probing = true;
+    this.#probeAbort = false;
     this.#fps = 1000;
     const start = this.#frames;
     return new Promise((resolve) =>
       setTimeout(() => {
-        this.#fps = before;
-        resolve(((this.#frames - start) * 1000) / ms);
+        const bad = this.#probeAbort || this.#paused || this.#disposed || document.hidden;
+        this.#probing = false;
+        this.#fps = this.#reqFps;
+        resolve(bad ? null : ((this.#frames - start) * 1000) / ms);
       }, ms),
     );
   }
 
   resize(w: number, h: number) {
+    const pr = this.#renderer.getPixelRatio();
+    const z = this.#size;
+    if (z.w === w && z.h === h && z.pr === pr) return;
+    this.#size = { w, h, pr };
     this.#camera.aspect = w / h;
     this.#camera.updateProjectionMatrix();
     this.#renderer.setSize(w, h, false);
@@ -383,9 +408,26 @@ export class CoreScene {
   }
 
   dispose() {
+    this.#disposed = true;
+    this.#probeAbort = true;
     cancelAnimationFrame(this.#raf);
     removeEventListener('pointermove', this.#onMouse);
+    const mats = new Set<THREE.Material>();
+    this.#scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      m.geometry?.dispose();
+      const mm = m.material as THREE.Material | THREE.Material[] | undefined;
+      (Array.isArray(mm) ? mm : mm ? [mm] : []).forEach((x) => mats.add(x));
+    });
+    mats.forEach((m) => {
+      for (const v of Object.values(m)) if (v instanceof THREE.Texture) v.dispose();
+      m.dispose();
+    });
+    this.#mirror.dispose();
+    this.#envTex.dispose();
+    this.#pmrem.dispose();
     this.#composer.dispose();
     this.#renderer.dispose();
+    this.#renderer.forceContextLoss();
   }
 }

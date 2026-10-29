@@ -5,7 +5,7 @@ import { useSettings } from '../settings/store.ts';
 import { useWm } from '../wm/store.ts';
 import { cameraForIndex } from './camera.ts';
 import type { CoreScene } from './CoreScene.ts';
-import { decideQuality } from './quality.ts';
+import { decideQuality, IDLE_ECO_MS } from './quality.ts';
 import { useScene } from './store.ts';
 
 const hasWebGL = () => {
@@ -22,7 +22,7 @@ export function SceneHost() {
   const [off, setOff] = useState(false);
   const webgl = useRef(hasWebGL());
 
-  // create the scene once
+  // scene lifecycle + quality: settings + visibility + idle + maximized windows
   useEffect(() => {
     if (!webgl.current) {
       useScene.getState().setStatus('fallback');
@@ -31,28 +31,22 @@ export function SceneHost() {
       return;
     }
     let disposed = false;
-    void import('./CoreScene.ts').then(({ CoreScene }) => {
-      if (disposed || !canvas.current) return;
-      const s = new CoreScene(canvas.current);
-      scene.current = s;
-      s.setReducedMotion(reducedMotionNow());
-      s.onFirstFrame(() => useScene.getState().setStatus('ready'));
-    });
-    const onResize = () => scene.current?.resize(innerWidth, innerHeight);
-    addEventListener('resize', onResize);
-    return () => {
-      disposed = true;
-      removeEventListener('resize', onResize);
-      scene.current?.dispose();
-      scene.current = null;
-    };
-  }, []);
-
-  // quality: settings + visibility + idle + maximized windows
-  useEffect(() => {
-    if (!webgl.current) return;
+    let creating = false;
     let lastInput = Date.now();
     const bump = () => { lastInput = Date.now(); };
+    const create = () => {
+      if (creating || scene.current) return;
+      creating = true;
+      void import('./CoreScene.ts').then(({ CoreScene }) => {
+        if (disposed || !canvas.current) return;
+        const s = new CoreScene(canvas.current);
+        scene.current = s;
+        s.setReducedMotion(reducedMotionNow());
+        s.setCamera(cameraForIndex(useScene.getState().cameraIndex));
+        s.onFirstFrame(() => useScene.getState().setStatus('ready'));
+        apply();
+      });
+    };
     const apply = () => {
       const { settings } = useSettings.getState();
       const wm = useWm.getState();
@@ -66,6 +60,7 @@ export function SceneHost() {
       });
       setOff(out.level === 'off');
       if (out.level === 'off' && useScene.getState().status === 'loading') useScene.getState().setStatus('fallback');
+      if (out.level !== 'off') create();
       const s = scene.current;
       if (!s) return;
       s.setReducedMotion(reducedMotionNow());
@@ -76,10 +71,11 @@ export function SceneHost() {
       }
     };
     const onInput = () => {
-      const wasIdle = Date.now() - lastInput > 120_000;
+      const wasIdle = Date.now() - lastInput > IDLE_ECO_MS;
       bump();
       if (wasIdle) apply();
     };
+    const onResize = () => scene.current?.resize(innerWidth, innerHeight);
     apply();
     const unsubSettings = useSettings.subscribe(apply);
     const unsubWm = useWm.subscribe(apply);
@@ -87,15 +83,20 @@ export function SceneHost() {
     document.addEventListener('visibilitychange', apply);
     addEventListener('pointermove', onInput);
     addEventListener('keydown', onInput);
+    addEventListener('resize', onResize);
     const idleTimer = setInterval(apply, 5000);
     return () => {
+      disposed = true;
       unsubSettings();
       unsubWm();
       unsubScene();
       document.removeEventListener('visibilitychange', apply);
       removeEventListener('pointermove', onInput);
       removeEventListener('keydown', onInput);
+      removeEventListener('resize', onResize);
       clearInterval(idleTimer);
+      scene.current?.dispose();
+      scene.current = null;
     };
   }, []);
 
@@ -109,20 +110,36 @@ export function SceneHost() {
     [],
   );
 
-  // first-run fps probe for auto mode
-  useEffect(
-    () =>
-      useScene.subscribe(async (st, prev) => {
-        if (st.status !== 'ready' || prev.status === 'ready') return;
+  // first-run fps probe for auto mode; a discarded sample retries when the page is visible again
+  useEffect(() => {
+    let running = false;
+    const run = async () => {
+      if (running || useScene.getState().status !== 'ready') return;
+      running = true;
+      try {
         const { settings, update } = useSettings.getState();
         if (settings.quality !== 'auto' || settings.probedQuality !== null || !scene.current) return;
         const fps = await scene.current.measureFps(3000);
+        if (fps === null) return;
         const probed = fps < 40 ? 'eco' : 'full';
         await update({ probedQuality: probed });
         if (probed === 'eco') await notify('info', '3D em modo eco', `Medi ${Math.round(fps)} fps e reduzi os efeitos. Dá pra mudar em Configurações.`);
-      }),
-    [],
-  );
+      } catch {
+        /* probe is best-effort */
+      } finally {
+        running = false;
+      }
+    };
+    const unsub = useScene.subscribe((st, prev) => {
+      if (st.status === 'ready' && prev.status !== 'ready') void run();
+    });
+    const onVisible = () => { if (!document.hidden) void run(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      unsub();
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, []);
 
   return (
     <div className="scene">
