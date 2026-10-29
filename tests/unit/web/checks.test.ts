@@ -41,4 +41,19 @@ describe('runChecks', () => {
     expect(ok).toBe(false);
     expect(last(updates)[0].error).toBe('tempo esgotado');
   });
+
+  it('does not start checks after cancellation', async () => {
+    const order: string[] = [];
+    let cancelled = false;
+    const ok = await runChecks(
+      [
+        { id: 'a', label: 'A', run: async () => { order.push('a'); cancelled = true; } },
+        { id: 'b', label: 'B', run: async () => { order.push('b'); } },
+      ],
+      () => {},
+      { isCancelled: () => cancelled },
+    );
+    expect(ok).toBe(false);
+    expect(order).toEqual(['a']);
+  });
 });

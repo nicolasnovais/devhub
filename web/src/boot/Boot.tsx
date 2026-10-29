@@ -43,7 +43,7 @@ export function Boot({ onDone }: { onDone: () => void }) {
     const pace = () => (skip.current || reducedMotionNow() ? 0 : useSettings.getState().settings.fastBoot ? 60 : 280);
     void (async () => {
       setPhase('checking');
-      const ok = await runChecks(buildChecks(), (s) => !cancelled && setStatus(s), { pace });
+      const ok = await runChecks(buildChecks(), (s) => !cancelled && setStatus(s), { pace, isCancelled: () => cancelled });
       if (cancelled) return;
       if (!ok) return setPhase('failed');
       setPhase('welcome');
@@ -54,7 +54,7 @@ export function Boot({ onDone }: { onDone: () => void }) {
       setPhase('opening');
       useScene.getState().setCameraIndex(useWorkspaces.getState().activeIndex());
       useScene.getState().setBooted();
-      await sleep(fast ? 200 : 900);
+      await sleep(fast ? 450 : 1150);
       if (!cancelled) onDone();
     })();
     return () => { cancelled = true; };

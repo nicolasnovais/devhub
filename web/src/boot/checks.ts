@@ -17,13 +17,14 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
 export async function runChecks(
   checks: Check[],
   onUpdate: (s: CheckStatus[]) => void,
-  opts: { timeoutMs?: number; pace?: () => number } = {},
+  opts: { timeoutMs?: number; pace?: () => number; isCancelled?: () => boolean } = {},
 ): Promise<boolean> {
-  const { timeoutMs = 10_000, pace = () => 0 } = opts;
+  const { timeoutMs = 10_000, pace = () => 0, isCancelled = () => false } = opts;
   const status: CheckStatus[] = checks.map((c) => ({ id: c.id, label: c.label, state: 'pending' }));
   const emit = () => onUpdate(status.map((s) => ({ ...s })));
   emit();
   for (let i = 0; i < checks.length; i++) {
+    if (isCancelled()) return false;
     status[i].state = 'running';
     emit();
     try {

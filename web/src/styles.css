@@ -106,7 +106,7 @@ h1, h2, h3 { font-family: var(--head); font-weight: 600; }
 .n.read { padding: 10px 12px; }
 .n.warn { border-left-color: var(--y); } .n.error { border-left-color: var(--red); }
 .n.read { opacity: 0.6; cursor: default; }
-.n span { color: var(--sub); } .n time { color: var(--mute); font-size: 12px; }
+.n span { color: var(--sub); } .n time { color: var(--mute); font-size: 13px; }
 .n-btn { all: unset; box-sizing: border-box; display: grid; gap: 2px; width: 100%; padding: 10px 12px; cursor: pointer; }
 .n-btn:focus-visible { outline: 2px solid var(--y); outline-offset: -2px; }
 .about-head { display: flex; gap: 14px; align-items: center; margin-bottom: 16px; }

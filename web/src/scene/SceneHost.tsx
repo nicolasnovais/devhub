@@ -39,6 +39,7 @@ export function SceneHost() {
       creating = true;
       const fail = (err: unknown) => {
         creating = false;
+        try { scene.current?.dispose(); } catch { /* already broken */ }
         scene.current = null;
         if (disposed) return;
         useScene.getState().setStatus('fallback');
