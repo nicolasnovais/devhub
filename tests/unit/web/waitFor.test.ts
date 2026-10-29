@@ -10,4 +10,7 @@ describe('waitFor', () => {
   it('rejects after the timeout', async () => {
     await expect(waitFor(() => false, 40, 5)).rejects.toThrow('tempo esgotado');
   });
+  it('rejects with the predicate error instead of hanging', async () => {
+    await expect(waitFor(() => { throw new Error('boom'); }, 500, 5)).rejects.toThrow('boom');
+  });
 });

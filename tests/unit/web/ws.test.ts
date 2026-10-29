@@ -45,4 +45,23 @@ describe('connectWs', () => {
     vi.advanceTimersByTime(60_000);
     expect(FakeWs.instances).toHaveLength(2);
   });
+
+  it('ignores late events from a socket after close()', () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('WebSocket', FakeWs);
+    const events: unknown[] = [];
+    const statuses: string[] = [];
+    const conn = connectWs((e) => events.push(e), (s) => statuses.push(s), 'ws://x/ws');
+    const old = FakeWs.instances[0];
+    old.onopen?.();
+    conn.close();
+    const statusesBefore = [...statuses];
+    old.onmessage?.({ data: '{"type":"telemetry","data":{"cpu":2}}' });
+    old.onclose?.();
+    old.onopen?.();
+    expect(events).toEqual([]);
+    expect(statuses).toEqual(statusesBefore);
+    vi.advanceTimersByTime(60_000);
+    expect(FakeWs.instances).toHaveLength(1);
+  });
 });

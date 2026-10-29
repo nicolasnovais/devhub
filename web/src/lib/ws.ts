@@ -13,20 +13,26 @@ export function connectWs(onEvent: (e: WsEvent) => void, onStatus: (s: WsStatus)
   let timer: ReturnType<typeof setTimeout> | null = null;
 
   const open = () => {
+    if (stopped) return;
     onStatus('connecting');
-    socket = new WebSocket(url);
-    socket.onopen = () => {
+    const current = new WebSocket(url);
+    socket = current;
+    // Callbacks from a socket that is no longer the current one are ignored.
+    current.onopen = () => {
+      if (socket !== current) return;
       attempt = 0;
       onStatus('open');
     };
-    socket.onmessage = (m) => {
+    current.onmessage = (m) => {
+      if (socket !== current) return;
       try {
         onEvent(JSON.parse(String(m.data)) as WsEvent);
       } catch {
         // ignore malformed frames
       }
     };
-    socket.onclose = () => {
+    current.onclose = () => {
+      if (socket !== current) return;
       onStatus('closed');
       if (!stopped) timer = setTimeout(open, backoffDelay(attempt++));
     };
@@ -37,7 +43,15 @@ export function connectWs(onEvent: (e: WsEvent) => void, onStatus: (s: WsStatus)
     close() {
       stopped = true;
       if (timer) clearTimeout(timer);
-      socket?.close();
+      timer = null;
+      const old = socket;
+      socket = null;
+      if (old) {
+        old.onopen = null;
+        old.onmessage = null;
+        old.onclose = null;
+        old.close();
+      }
     },
   };
 }
