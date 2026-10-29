@@ -1,0 +1,16 @@
+:root {
+  --y: #fcee0a; --cyan: #00e5f5; --red: #ff4d6d; --red2: #c9184a;
+  --bg: #07020a; --txt: #f1ecee; --sub: #b3a9ad; --mute: #8a8086;
+  --line: rgba(255, 255, 255, 0.09); --card: rgba(14, 10, 14, 0.92); --card2: rgba(255, 255, 255, 0.04);
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --head: 'Chakra Petch', 'Segoe UI', sans-serif;
+  --mono: 'JetBrains Mono', Consolas, monospace;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body, #root { height: 100%; }
+body { background: var(--bg); color: var(--txt); font: 13px/1.5 var(--mono); overflow: hidden; -webkit-font-smoothing: antialiased; }
+button, input, select { font: inherit; color: inherit; }
+button { background: none; border: 0; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--y); outline-offset: 2px; }
+h1, h2, h3 { font-family: var(--head); font-weight: 600; }
+.ok { color: var(--cyan); } .warn { color: var(--y); } .bad { color: var(--red); }
