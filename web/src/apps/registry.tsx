@@ -1,0 +1,38 @@
+import type { ComponentType } from 'react';
+import { AboutApp } from './About.tsx';
+import type { IconName } from './icons.tsx';
+import { NotificationsApp } from './Notifications.tsx';
+import { makePlaceholder } from './Placeholder.tsx';
+import { SettingsApp } from './Settings.tsx';
+
+export type Stage = 'E1' | 'E2' | 'E3' | 'E4' | 'E5' | 'E6';
+export type AppDef = {
+  id: string;
+  title: string;
+  icon: IconName;
+  stage: Stage;
+  singleton: boolean;
+  size: { w: number; h: number };
+  component: ComponentType<{ winId: string }>;
+  teaser?: string[];
+};
+
+const future = (id: string, title: string, icon: IconName, stage: Stage, teaser: string[]): AppDef => ({
+  id, title, icon, stage, singleton: true, size: { w: 0.4, h: 0.5 }, component: makePlaceholder(title, stage, teaser),
+});
+
+export const APPS: AppDef[] = [
+  { id: 'settings', title: 'Configurações', icon: 'settings', stage: 'E1', singleton: true, size: { w: 0.42, h: 0.72 }, component: SettingsApp },
+  { id: 'notifications', title: 'Notificações', icon: 'bell', stage: 'E1', singleton: true, size: { w: 0.34, h: 0.7 }, component: NotificationsApp },
+  { id: 'about', title: 'Sobre', icon: 'info', stage: 'E1', singleton: true, size: { w: 0.36, h: 0.5 }, component: AboutApp },
+  future('projetos', 'Projetos', 'grid', 'E2', ['ligar e desligar os servidores dos projetos', 'mostrar logs ao vivo', 'rodar scripts npm e editar variáveis de ambiente']),
+  future('terminal', 'Terminal', 'terminal', 'E2', ['abrir um terminal real dentro do DEVHUB', 'ter abas por projeto']),
+  future('telemetria', 'Telemetria', 'pulse', 'E2', ['mostrar CPU, RAM, GPU e rede em detalhe', 'listar processos e portas', 'encerrar processos travados']),
+  future('arquivos', 'Arquivos', 'folder', 'E3', ['navegar pelas pastas dos projetos', 'pré-visualizar código, imagens e markdown', 'buscar por nome e por conteúdo']),
+  future('git', 'Git & Deploy', 'branch', 'E4', ['mostrar status e diff dos repositórios', 'fazer commit e push com confirmação', 'acompanhar Vercel e migrations do Supabase']),
+  future('missoes', 'Missões', 'list', 'E4', ['organizar tarefas em kanban', 'ligar checklists e specs aos projetos']),
+  future('perfil', 'Perfil', 'user', 'E5', ['dar XP por commits, deploys e missões', 'mostrar nível, conquistas e chefões']),
+  future('claude', 'Claude', 'spark', 'E6', ['conversar com o Claude dentro do OS', 'receber comandos de voz (Jarvis)']),
+];
+
+export const appById = (id: string): AppDef | undefined => APPS.find((a) => a.id === id);
