@@ -191,7 +191,7 @@ h1, h2, h3 { font-family: var(--head); font-weight: 600; }
 @keyframes line-in { from { opacity: 0; transform: translateX(-8px); } }
 .boot-bar { height: 4px; background: rgba(255, 255, 255, 0.08); margin-top: 16px; }
 .boot-bar i { display: block; height: 100%; background: var(--y); box-shadow: 0 0 12px var(--y); transition: width 0.25s linear; }
-.boot-foot { display: flex; justify-content: space-between; margin: 10px 0 14px; color: var(--mute); font-size: 12px; }
+.boot-foot { display: flex; justify-content: space-between; margin: 10px 0 14px; color: var(--mute); font-size: 13px; }
 .welcome { margin-top: 18px; text-align: center; font: 600 22px var(--head); opacity: 0; transition: opacity 0.4s; }
 .welcome.on { opacity: 1; }
 .welcome b { color: var(--y); }

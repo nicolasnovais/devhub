@@ -32,13 +32,15 @@ export function SceneHost() {
     }
     let disposed = false;
     let creating = false;
+    let failed = false;
     let lastInput = Date.now();
     const bump = () => { lastInput = Date.now(); };
     const create = () => {
-      if (creating || scene.current) return;
+      if (failed || creating || scene.current) return;
       creating = true;
       const fail = (err: unknown) => {
         creating = false;
+        failed = true;
         try { scene.current?.dispose(); } catch { /* already broken */ }
         scene.current = null;
         if (disposed) return;
@@ -72,7 +74,7 @@ export function SceneHost() {
         idleMs: Date.now() - lastInput,
         maximized: Object.values(wm.wins).some((w) => w.state === 'maximized'),
       });
-      setOff(out.level === 'off');
+      setOff(out.level === 'off' || failed);
       if (out.level === 'off' && useScene.getState().status === 'loading') useScene.getState().setStatus('fallback');
       if (out.level !== 'off') create();
       const s = scene.current;

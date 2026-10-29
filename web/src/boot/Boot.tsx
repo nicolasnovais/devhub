@@ -54,7 +54,7 @@ export function Boot({ onDone }: { onDone: () => void }) {
       setPhase('opening');
       useScene.getState().setCameraIndex(useWorkspaces.getState().activeIndex());
       useScene.getState().setBooted();
-      await sleep(fast ? 450 : 1150);
+      await sleep(1150);
       if (!cancelled) onDone();
     })();
     return () => { cancelled = true; };
