@@ -40,6 +40,23 @@ describe('auth', () => {
     expect(res.body).toContain('Acesso negado');
   });
 
+  it('rejects an encoded API path without the cookie', async () => {
+    expect((await app.inject({ url: '/%61pi/health' })).statusCode).toBe(401);
+  });
+
+  it('denies unknown static paths without the cookie', async () => {
+    const res = await app.inject({ url: '/assets/x.js' });
+    expect(res.statusCode).toBe(401);
+    expect(res.headers['content-type']).toContain('text/html');
+    expect(res.body).toContain('Acesso negado');
+  });
+
+  it('answers 400 for malformed percent-encoding', async () => {
+    // Fastify's router rejects this before the hook runs (FST_ERR_BAD_URL); the status is what matters.
+    const res = await app.inject({ url: '/%E0%A4%A' });
+    expect(res.statusCode).toBe(400);
+  });
+
   it('serves health with the cookie', async () => {
     const res = await app.inject({ url: '/api/health', headers: cookie });
     expect(res.statusCode).toBe(200);

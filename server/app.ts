@@ -32,6 +32,15 @@ function safeEqual(a: string | undefined, b: string): boolean {
   return x.length === y.length && timingSafeEqual(x, y);
 }
 
+/** Decoded path without query, repeated slashes collapsed. Null when the percent-encoding is malformed. */
+function normalizePath(url: string): string | null {
+  try {
+    return decodeURIComponent(url.split('?')[0]).replace(/\/{2,}/g, '/');
+  } catch {
+    return null;
+  }
+}
+
 function dbOk(db: Db): boolean {
   try {
     db.prepare('SELECT 1').get();
@@ -47,20 +56,23 @@ export async function buildApp(o: AppOptions): Promise<FastifyInstance> {
   const started = Date.now();
   app.decorate('devhub', { ...o, started });
 
+  // Default-deny: every request needs the cookie except GET /auth (which checks the token itself).
+  // Classification uses the decoded, slash-collapsed path, the same one the router sees.
   app.addHook('onRequest', async (req, reply) => {
-    const path = req.url.split('?')[0];
+    const path = normalizePath(req.url);
     const origin = req.headers.origin;
+    // Requests with no Origin header skip this check on purpose: non-browser clients still need the cookie,
+    // and SameSite=Strict covers browsers.
     if ((MUTATING.has(req.method) || path === '/ws') && origin && !o.allowedOrigins.includes(origin)) {
       return reply.code(403).send({ error: 'forbidden_origin' });
     }
-    if (path === '/auth') return;
-    const authed = safeEqual(req.cookies[COOKIE], o.token);
-    if ((path.startsWith('/api/') || path === '/ws') && !authed) {
+    if (path === null) return reply.code(400).send({ error: 'bad_path' });
+    if (req.method === 'GET' && path === '/auth') return;
+    if (safeEqual(req.cookies[COOKIE], o.token)) return;
+    if (path.startsWith('/api/') || path === '/ws') {
       return reply.code(401).send({ error: 'unauthorized' });
     }
-    if ((path === '/' || path === '/index.html') && !authed) {
-      return reply.code(401).type('text/html').send(DENIED);
-    }
+    return reply.code(401).type('text/html').send(DENIED);
   });
 
   app.get('/auth', async (req, reply) => {
