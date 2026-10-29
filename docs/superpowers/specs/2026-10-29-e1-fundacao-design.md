@@ -40,7 +40,7 @@ A identidade foi validada por mockups (`.superpowers/brainstorm/*/content/devhub
 - **Fontes:** Chakra Petch para títulos e botões, JetBrains Mono para o corpo. O corpo tem no mínimo 13px e os rótulos no mínimo 11px, com espaçamento entre letras de até 1px.
 - **Cards e janelas:** planos (sem inclinação 3D no texto), fundo opaco a 90%, borda de 1px, canto superior direito cortado e um traço amarelo no topo.
 - **Contraste:** todo texto atende WCAG AA sobre o fundo do card.
-- **3D:** materiais físicos (metal, vidro com refração), reflexos, sombras, bloom contido e grão de filme. A peça central é um núcleo giroscópico mecânico com esfera de células de dados. Ao fundo há uma chuva de glifos fraca, em ciano e vermelho.
+- **3D:** Three.js direto (o código do mockup aprovado), com materiais físicos (metal, vidro com refração), reflexos, sombras, bloom contido e grão de filme. A peça central é um núcleo giroscópico mecânico com esfera de células de dados. Ao fundo há uma chuva de glifos fraca, em ciano e vermelho.
 
 ## 3. Arquitetura
 
@@ -52,7 +52,7 @@ devhub/
     db.ts          SQLite (node:sqlite) e migrations
     routes/        workspaces, settings, notifications, health
     telemetry.ts   amostra de CPU/RAM a cada 1s via WebSocket
-  web/             Vite + React + TypeScript + React Three Fiber + Zustand
+  web/             Vite + React + TypeScript + Three.js + Zustand
     src/boot/      sequência de boot
     src/scene/     cena 3D e níveis de qualidade
     src/shell/     topbar, dock, abas de espaços, paleta, toasts
@@ -74,7 +74,7 @@ devhub/
 
 - O servidor escuta somente em `127.0.0.1`.
 - Na primeira execução, o servidor gera um token aleatório de 32 bytes e o grava em `data/config.json`.
-- O lançador abre `http://127.0.0.1:7777/?t=<token>`. O servidor troca o token por um cookie `HttpOnly`, `SameSite=Strict`, e redireciona para `/` sem o token na URL.
+- O lançador abre `http://127.0.0.1:7777/auth?t=<token>`. O servidor troca o token por um cookie `HttpOnly`, `SameSite=Strict`, e redireciona para `/` sem o token na URL. A mesma rota funciona no modo dev, via proxy do Vite.
 - Toda rota da API e o WebSocket exigem o cookie válido e respondem 401 sem ele. A rota `/` sem cookie mostra uma página "acesso negado" com instrução para usar o atalho.
 - O servidor valida o cabeçalho `Origin` no WebSocket e em requisições que alteram estado, para bloquear chamadas vindas de outros sites abertos no navegador.
 
@@ -100,6 +100,7 @@ As posições das janelas são frações da área útil (0 a 1) e não pixels. A
 | Método | Rota | Função |
 |---|---|---|
 | GET | `/api/health` | estado do servidor, banco e versão (usado no boot) |
+| GET | `/api/system` | versão, uptime, pasta de dados e status do autostart (app Sobre) |
 | GET/PUT | `/api/settings` | ler e gravar configurações |
 | GET/POST | `/api/workspaces` | listar e criar espaços |
 | PATCH/DELETE | `/api/workspaces/:id` | renomear, reordenar e apagar |
@@ -208,7 +209,7 @@ Núcleo giroscópico (três anéis metálicos com frestas de luz amarela), esfer
 
 ## 7. Autostart com o Windows
 
-- `npm run autostart:install` cria a tarefa agendada "DEVHUB" no logon do usuário. A tarefa executa um VBS que roda o supervisor sem janela e abre o Chrome em modo app (`--app=http://127.0.0.1:7777/?t=<token>`, maximizado).
+- `npm run autostart:install` cria a tarefa agendada "DEVHUB" no logon do usuário. A tarefa executa um VBS que roda o supervisor sem janela e abre o Chrome em modo app (`--app=http://127.0.0.1:7777/auth?t=<token>`, maximizado).
 - `npm run autostart:remove` remove a tarefa.
 - O supervisor reinicia o servidor se ele cair, até 5 vezes por minuto. Acima disso, para e grava o erro. Os logs ficam em `data/logs/`, com rotação diária e 7 dias de retenção.
 - O Sobre mostra se o autostart está instalado.
