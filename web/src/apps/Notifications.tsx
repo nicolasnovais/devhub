@@ -20,7 +20,7 @@ export function NotificationsApp() {
     <div className="app notifications">
       <div className="toolbar">
         {FILTERS.map((f) => (
-          <button key={f.id} className={filter === f.id ? 'chip on' : 'chip'} onClick={() => setFilter(f.id)}>
+          <button key={f.id} className={filter === f.id ? 'chip on' : 'chip'} aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>
             {f.label}
           </button>
         ))}
@@ -30,13 +30,20 @@ export function NotificationsApp() {
       </div>
       {shown.length === 0 && <p className="sub">Nada por aqui.</p>}
       <ul className="nlist">
-        {shown.map((n) => (
-          <li key={n.id} className={`n ${n.kind} ${n.read ? 'read' : ''}`} onClick={() => !n.read && void markRead(n.id)}>
-            <b>{n.title}</b>
-            {n.body && <span>{n.body}</span>}
-            <time>{fmt(n.createdAt)}</time>
-          </li>
-        ))}
+        {shown.map((n) => {
+          const content = (
+            <>
+              <b>{n.title}</b>
+              {n.body && <span>{n.body}</span>}
+              <time dateTime={n.createdAt}>{fmt(n.createdAt)}</time>
+            </>
+          );
+          return (
+            <li key={n.id} className={`n ${n.kind} ${n.read ? 'read' : ''}`}>
+              {n.read ? content : <button type="button" className="n-btn" onClick={() => void markRead(n.id)}>{content}</button>}
+            </li>
+          );
+        })}
       </ul>
     </div>
   );
