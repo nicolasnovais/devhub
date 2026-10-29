@@ -9,13 +9,23 @@ function Toast({ n }: { n: Notification }) {
   const started = useRef(Date.now());
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dismiss = () => useNotify.getState().dismiss(n.id);
+  const holds = useRef(0);
   const start = () => {
+    if (timer.current) clearTimeout(timer.current);
     started.current = Date.now();
     timer.current = setTimeout(dismiss, remaining.current);
   };
-  const pause = () => {
-    if (timer.current) clearTimeout(timer.current);
-    remaining.current -= Date.now() - started.current;
+  const hold = () => {
+    if (holds.current === 0) {
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = null;
+      remaining.current = Math.max(1000, remaining.current - (Date.now() - started.current));
+    }
+    holds.current += 1;
+  };
+  const release = () => {
+    holds.current = Math.max(0, holds.current - 1);
+    if (holds.current === 0) start();
   };
   useEffect(() => {
     playSound('toast');
@@ -24,7 +34,7 @@ function Toast({ n }: { n: Notification }) {
     return () => { if (timer.current) clearTimeout(timer.current); };
   }, []);
   return (
-    <div className={`toast ${n.kind}`} role="status" onMouseEnter={pause} onMouseLeave={start} onFocus={pause} onBlur={start} onClick={dismiss}>
+    <div className={`toast ${n.kind}`} role="status" onMouseEnter={hold} onMouseLeave={release} onFocus={hold} onBlur={release} onClick={dismiss}>
       <b>{n.title}</b>
       {n.body && <small>{n.body}</small>}
       <button type="button" className="toast-x" aria-label="Dispensar" onClick={(e) => { e.stopPropagation(); dismiss(); }}>×</button>

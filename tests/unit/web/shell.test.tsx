@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Toasts } from '../../../web/src/notify/Toasts.tsx';
 import { useNotify } from '../../../web/src/notify/store.ts';
 import { Dock } from '../../../web/src/shell/Dock.tsx';
@@ -39,5 +39,27 @@ describe('toasts', () => {
     render(<Toasts />);
     fireEvent.click(screen.getByRole('button', { name: 'Dispensar' }));
     expect(useNotify.getState().toasts).toHaveLength(0);
+  });
+});
+
+describe('toast hold counter', () => {
+  it('stays while focused even after hover ends, then dismisses after blur', () => {
+    vi.useFakeTimers();
+    try {
+      useNotify.setState({ toasts: [{ id: 't2', kind: 'info', title: 'Oi', body: '', read: false, createdAt: new Date().toISOString() }] });
+      render(<Toasts />);
+      const btn = screen.getByRole('button', { name: 'Dispensar' });
+      const toast = screen.getByRole('status');
+      fireEvent.focus(btn);
+      fireEvent.mouseEnter(toast);
+      fireEvent.mouseLeave(toast);
+      act(() => { vi.advanceTimersByTime(5000); });
+      expect(useNotify.getState().toasts).toHaveLength(1);
+      fireEvent.blur(btn);
+      act(() => { vi.advanceTimersByTime(4100); });
+      expect(useNotify.getState().toasts).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
