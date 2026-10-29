@@ -1,0 +1,37 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { FastifyInstance } from 'fastify';
+import { ALLOWED_ORIGINS, buildApp } from '../../../server/app.ts';
+import { createBus, type Bus } from '../../../server/bus.ts';
+import { openDb } from '../../../server/db.ts';
+
+const TOKEN = 'w'.repeat(64);
+let app: FastifyInstance;
+let bus: Bus;
+beforeEach(async () => {
+  bus = createBus();
+  app = await buildApp({ db: openDb(':memory:'), bus, token: TOKEN, allowedOrigins: ALLOWED_ORIGINS, version: '0.1.0', dataDir: '.', checkAutostart: async () => false });
+  await app.ready();
+});
+afterEach(() => app.close());
+
+const nextMessage = (ws: { once(ev: 'message', fn: (d: Buffer) => void): void }) =>
+  new Promise<unknown>((resolve) => ws.once('message', (d) => resolve(JSON.parse(String(d)))));
+
+describe('/ws', () => {
+  it('rejects connections without the cookie', async () => {
+    await expect(app.injectWS('/ws')).rejects.toThrow();
+  });
+
+  it('sends the last telemetry on connect and streams bus events', async () => {
+    const t = { type: 'telemetry' as const, data: { cpu: 10, ramUsed: 1, ramTotal: 2, ts: 1 } };
+    bus.emit(t);
+    let first: Promise<unknown> | undefined;
+    const ws = await app.injectWS('/ws', { headers: { cookie: `devhub=${TOKEN}` } }, { onInit: (sock) => { first = nextMessage(sock); } });
+    expect(await first).toEqual(t);
+    const n = { type: 'notification' as const, data: { id: '1', kind: 'info' as const, title: 'a', body: '', createdAt: 'x', read: false } };
+    const pending = nextMessage(ws);
+    bus.emit(n);
+    expect(await pending).toEqual(n);
+    ws.terminate();
+  });
+});

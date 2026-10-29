@@ -1,0 +1,18 @@
+import websocket from '@fastify/websocket';
+import type { FastifyInstance } from 'fastify';
+import type { WsEvent } from '../shared/types.ts';
+
+export async function registerWs(app: FastifyInstance): Promise<void> {
+  await app.register(websocket);
+  const { bus } = app.devhub;
+  app.get('/ws', { websocket: true }, (socket) => {
+    const send = (e: WsEvent) => {
+      if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(e));
+    };
+    const last = bus.last('telemetry');
+    if (last) send(last);
+    const off = bus.on(send);
+    socket.on('close', off);
+    socket.on('error', off);
+  });
+}

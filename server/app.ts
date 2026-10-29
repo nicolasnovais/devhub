@@ -5,6 +5,7 @@ import type { Health } from '../shared/types.ts';
 import type { Bus } from './bus.ts';
 import type { Db } from './db.ts';
 import { registerRoutes } from './routes.ts';
+import { registerWs } from './ws.ts';
 
 export type AppOptions = {
   db: Db;
@@ -56,6 +57,7 @@ export async function buildApp(o: AppOptions): Promise<FastifyInstance> {
   await app.register(cookie);
   const started = Date.now();
   app.decorate('devhub', { ...o, started });
+  await registerWs(app);
 
   // Default-deny: every request needs the cookie except GET /auth (which checks the token itself).
   // Classification uses the decoded, slash-collapsed path, the same one the router sees.
