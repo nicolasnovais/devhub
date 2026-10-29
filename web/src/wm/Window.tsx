@@ -104,6 +104,7 @@ export function Window({ win, z, area, areaRef, onPreview }: Props) {
       aria-label={app.title}
       style={{ ...pct(rect), zIndex: 10 + z, display: win.state === 'minimized' ? 'none' : undefined, ['--i' as string]: z }}
       onPointerDown={() => wm().focus(win.id)}
+      onFocusCapture={() => wm().focus(win.id)}
     >
       <div className="win-title" onPointerDown={begin('move')} onPointerMove={move} onPointerUp={end} onDoubleClick={() => wm().toggleMaximize(win.id)}>
         <Icon name={app.icon} size={15} />

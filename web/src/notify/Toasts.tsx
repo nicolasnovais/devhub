@@ -24,9 +24,10 @@ function Toast({ n }: { n: Notification }) {
     return () => { if (timer.current) clearTimeout(timer.current); };
   }, []);
   return (
-    <div className={`toast ${n.kind}`} role="status" onMouseEnter={pause} onMouseLeave={start} onClick={dismiss}>
+    <div className={`toast ${n.kind}`} role="status" onMouseEnter={pause} onMouseLeave={start} onFocus={pause} onBlur={start} onClick={dismiss}>
       <b>{n.title}</b>
       {n.body && <small>{n.body}</small>}
+      <button type="button" className="toast-x" aria-label="Dispensar" onClick={(e) => { e.stopPropagation(); dismiss(); }}>×</button>
     </div>
   );
 }

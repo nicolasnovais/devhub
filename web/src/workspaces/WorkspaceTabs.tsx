@@ -9,6 +9,11 @@ export function WorkspaceTabs() {
   const [editing, setEditing] = useState<string | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
 
+  const askRemove = async (id: string, name: string) => {
+    if (!confirm(`Apagar o espaço "${name}"? As janelas dele serão fechadas.`)) return;
+    if ((await remove(id)) === 'last') await notify('warn', 'O último espaço não pode ser apagado');
+  };
+
   const add = async () => {
     const ws = await create(`Espaço ${list.length + 1}`);
     await switchWorkspace(ws.id);
@@ -37,13 +42,16 @@ export function WorkspaceTabs() {
             aria-selected={w.id === activeId}
             className={w.id === activeId ? 'act' : ''}
             draggable
-            title="Clique para abrir · duplo clique renomeia · botão direito apaga"
+            title="Clique para abrir · duplo clique renomeia · botão direito ou Delete apaga · F2 renomeia"
             onClick={() => void switchWorkspace(w.id)}
             onDoubleClick={() => setEditing(w.id)}
-            onContextMenu={async (e) => {
+            onContextMenu={(e) => {
               e.preventDefault();
-              if (!confirm(`Apagar o espaço "${w.name}"? As janelas dele serão fechadas.`)) return;
-              if ((await remove(w.id)) === 'last') await notify('warn', 'O último espaço não pode ser apagado');
+              void askRemove(w.id, w.name);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'F2') { e.preventDefault(); setEditing(w.id); }
+              else if (e.key === 'Delete') { e.preventDefault(); void askRemove(w.id, w.name); }
             }}
             onDragStart={() => setDragId(w.id)}
             onDragOver={(e) => e.preventDefault()}

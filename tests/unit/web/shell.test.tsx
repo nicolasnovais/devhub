@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { Toasts } from '../../../web/src/notify/Toasts.tsx';
+import { useNotify } from '../../../web/src/notify/store.ts';
 import { Dock } from '../../../web/src/shell/Dock.tsx';
 import { Desktop } from '../../../web/src/wm/Desktop.tsx';
 import { resetWm, useWm } from '../../../web/src/wm/store.ts';
@@ -28,5 +30,14 @@ describe('dock + desktop', () => {
     expect(screen.getByRole('dialog', { name: 'Configurações' }).dataset.state).toBe('maximized');
     act(() => fireEvent.click(screen.getByRole('button', { name: 'Fechar' })));
     expect(screen.queryByRole('dialog', { name: 'Configurações' })).toBeNull();
+  });
+});
+
+describe('toasts', () => {
+  it('dismisses a toast from its button', () => {
+    useNotify.setState({ toasts: [{ id: 't1', kind: 'info', title: 'Olá', body: 'corpo', read: false, createdAt: new Date().toISOString() }] });
+    render(<Toasts />);
+    fireEvent.click(screen.getByRole('button', { name: 'Dispensar' }));
+    expect(useNotify.getState().toasts).toHaveLength(0);
   });
 });
