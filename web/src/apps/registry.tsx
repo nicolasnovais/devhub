@@ -6,6 +6,7 @@ import { makePlaceholder } from './Placeholder.tsx';
 import { ProjectPanelApp } from './ProjectPanel.tsx';
 import { ProjectsApp } from './Projects.tsx';
 import { SettingsApp } from './Settings.tsx';
+import { TelemetryApp } from './Telemetry.tsx';
 import { TerminalApp } from './Terminal.tsx';
 
 export type Stage = 'E1' | 'E2' | 'E3' | 'E4' | 'E5' | 'E6';
@@ -35,7 +36,7 @@ export const APPS: AppDef[] = [
   { id: 'projetos', title: 'Projetos', icon: 'grid', stage: 'E2', singleton: true, size: { w: 0.5, h: 0.7 }, component: ProjectsApp },
   { id: 'projectPanel', title: 'Projeto', icon: 'info', stage: 'E2', singleton: false, dock: false, size: { w: 0.32, h: 0.9 }, component: ProjectPanelApp },
   { id: 'terminal', title: 'Terminal', icon: 'terminal', stage: 'E2', singleton: true, size: { w: 0.55, h: 0.62 }, component: TerminalApp },
-  future('telemetria', 'Telemetria', 'pulse', 'E2', ['mostrar CPU, RAM, GPU e rede em detalhe', 'listar processos e portas', 'encerrar processos travados']),
+  { id: 'telemetria', title: 'Telemetria', icon: 'pulse', stage: 'E2', singleton: true, size: { w: 0.5, h: 0.78 }, component: TelemetryApp },
   future('arquivos', 'Arquivos', 'folder', 'E3', ['navegar pelas pastas dos projetos', 'pré-visualizar código, imagens e markdown', 'buscar por nome e por conteúdo']),
   future('git', 'Git & Deploy', 'branch', 'E4', ['mostrar status e diff dos repositórios', 'fazer commit e push com confirmação', 'acompanhar Vercel e migrations do Supabase']),
   future('missoes', 'Missões', 'list', 'E4', ['organizar tarefas em kanban', 'ligar checklists e specs aos projetos']),

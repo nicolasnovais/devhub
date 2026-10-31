@@ -263,3 +263,24 @@ h1, h2, h3 { font-family: var(--head); font-weight: 600; }
 .port a { color: var(--cyan); }
 .readme { color: var(--sub); border-left: 2px solid var(--line); padding-left: 10px; }
 .acts { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* ───── E2: telemetry ───── */
+.kcards { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+.k { padding: 10px; border: 1px solid var(--line); background: var(--card2); }
+.k small { display: block; color: var(--mute); font-size: 12px; }
+.k b { font: 700 22px var(--head); }
+.k .hint { display: block; font-size: 12px; color: var(--sub); }
+.k.warn b { color: var(--y); }
+.k.bad b { color: var(--red); }
+.rng { display: flex; align-items: center; gap: 4px; margin: 14px 0 6px; }
+.rng button { padding: 4px 10px; border: 1px solid var(--line); color: var(--sub); font-size: 12px; }
+.rng button.act { background: var(--y); color: #0b0508; border-color: var(--y); }
+.rng em { margin-left: auto; font-style: normal; font-size: 12px; color: var(--mute); }
+.chart { display: block; width: 100%; background: #050205; border: 1px solid var(--line); }
+.cores { display: grid; grid-template-columns: repeat(auto-fill, minmax(14px, 1fr)); gap: 3px; margin: 8px 0 16px; }
+.cores i { position: relative; height: 26px; background: rgba(255, 255, 255, 0.06); }
+.cores i::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: var(--h); background: var(--cyan); opacity: 0.8; transition: height 0.6s; }
+.ptable { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ptable th, .ptable td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; }
+.ptable th { color: var(--mute); font-weight: 500; }
+.ptable a { color: var(--cyan); margin-right: 8px; }
