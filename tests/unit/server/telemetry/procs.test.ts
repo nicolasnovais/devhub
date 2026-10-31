@@ -59,6 +59,19 @@ describe('createProcsCollector', () => {
     expect(ps.query).not.toHaveBeenCalled();
   });
 
+  it('emits one empty snapshot after the last session ends, then stays quiet', async () => {
+    const sessions = [session('s1', null)];
+    const { c, snaps } = setup(sessions, [row(10, 1, 'powershell.exe')], []);
+    await c.tick();
+    expect(snaps).toHaveLength(1);
+    sessions.length = 0;
+    await c.tick();
+    expect(snaps).toHaveLength(2);
+    expect(snaps[1]).toEqual({ available: true, sessions: {} });
+    await c.tick();
+    expect(snaps).toHaveLength(2);
+  });
+
   it('reports the host as unavailable', async () => {
     const { c, snaps } = setup([session('s1', null)], [], [], true);
     await c.tick();
