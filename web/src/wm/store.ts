@@ -27,6 +27,7 @@ type WmState = {
   toggleMaximize(id: string): void;
   restore(id: string): void;
   setRect(id: string, rect: Rect): void;
+  setProps(id: string, p: Record<string, unknown>): void;
   snapTo(id: string, zone: DropZone): void;
   unsnapAt(id: string, cx: number, cy: number): void;
   load(rows: WindowRow[]): void;
@@ -122,6 +123,10 @@ export const useWm = create<WmState>((set, get) => {
       get().focus(id);
     },
 
+    setProps(id, p) {
+      const w = get().wins[id];
+      if (w) patch(id, { props: { ...w.props, ...p } });
+    },
     setRect(id, rect) {
       patch(id, { rect, state: 'normal', snap: null });
     },

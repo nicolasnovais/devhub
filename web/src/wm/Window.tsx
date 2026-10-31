@@ -3,6 +3,7 @@ import { appById } from '../apps/registry.tsx';
 import { Icon } from '../apps/icons.tsx';
 import { playSound } from '../lib/sound.ts';
 import { clampPx, MIN_H, MIN_W, toFrac, toPx, type Area, type Rect } from './geometry.ts';
+import { requestClose } from './guards.ts';
 import { detectZone, type DropZone } from './snap.ts';
 import { useWm, visibleRect, type Win } from './store.ts';
 
@@ -112,7 +113,7 @@ export function Window({ win, z, area, areaRef, onPreview }: Props) {
         <div className="win-btns" onPointerDown={(e) => e.stopPropagation()}>
           <button aria-label="Minimizar" onClick={() => wm().minimize(win.id)}><Icon name="min" size={14} /></button>
           <button aria-label="Maximizar" onClick={() => wm().toggleMaximize(win.id)}><Icon name="max" size={12} /></button>
-          <button aria-label="Fechar" className="x" onClick={() => { playSound('close'); wm().close(win.id); }}><Icon name="close" size={14} /></button>
+          <button aria-label="Fechar" className="x" onClick={() => void requestClose(win.id).then((ok) => { if (ok) playSound('close'); })}><Icon name="close" size={14} /></button>
         </div>
       </div>
       <div className="win-body">

@@ -1,4 +1,4 @@
-import type { Health, Notification, NotificationKind, Settings, SystemInfo, WindowRow, Workspace } from '../../../shared/types.ts';
+import type { Health, HistoryRange, Notification, NotificationKind, Project, ProjectsState, PtySessionInfo, Sample, Settings, ShellId, ShellOption, SystemInfo, WindowRow, Workspace } from '../../../shared/types.ts';
 
 export class ApiError extends Error {
   status: number;
@@ -42,4 +42,15 @@ export const api = {
   listNotifications: () => req<Notification[]>('GET', '/api/notifications'),
   createNotification: (n: { kind: NotificationKind; title: string; body: string }) => req<Notification>('POST', '/api/notifications', n),
   markRead: (id: string) => req<Notification>('PATCH', `/api/notifications/${id}`, { read: true }),
+  projects: () => req<ProjectsState>('GET', '/api/projects'),
+  patchProject: (path: string, patch: { hidden?: boolean; pinned?: boolean }) => req<Project>('PATCH', '/api/projects', { path, ...patch }),
+  addExtra: (path: string) => req<Project>('POST', '/api/projects/extra', { path }),
+  removeExtra: (path: string) => req<void>('DELETE', '/api/projects/extra', { path }),
+  rescan: () => req<ProjectsState>('POST', '/api/projects/rescan'),
+  setProjectWorkspace: (path: string, workspaceId: string) => req<void>('PUT', '/api/projects/workspace', { path, workspaceId }),
+  openExternal: (path: string, target: 'vscode' | 'explorer') => req<void>('POST', '/api/projects/open-external', { path, target }),
+  shells: () => req<ShellOption[]>('GET', '/api/pty/shells'),
+  createPty: (o: { cwd?: string; projectPath?: string; script?: string; shell?: ShellId }) => req<PtySessionInfo>('POST', '/api/pty', o),
+  killPty: (id: string) => req<void>('DELETE', `/api/pty/${id}`),
+  history: (range: HistoryRange) => req<Sample[]>('GET', `/api/telemetry/history?range=${range}`),
 };
