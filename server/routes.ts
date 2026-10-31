@@ -15,6 +15,9 @@ const settingsSchema = {
     reduceMotion: { enum: ['system', 'on', 'off'] },
     fastBoot: { type: 'boolean' },
     probedQuality: { enum: ['full', 'eco', null] },
+    projectRoots: { type: 'array', maxItems: 10, items: { type: 'string', minLength: 1, maxLength: 260 } },
+    defaultShell: { enum: ['powershell', 'pwsh', 'gitbash', null] },
+    keepAwake: { enum: ['auto', 'on', 'off'] },
   },
 } as const;
 

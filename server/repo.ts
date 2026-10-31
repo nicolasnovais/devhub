@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { DEFAULT_SETTINGS, type Notification, type NotificationKind, type Settings, type WindowRow, type Workspace } from '../shared/types.ts';
+import { DEFAULT_SETTINGS, type Disk, type Notification, type NotificationKind, type Sample, type Settings, type WindowRow, type Workspace } from '../shared/types.ts';
 import type { Db } from './db.ts';
+import { pathKey } from './paths.ts';
 
 export function getSettings(db: Db): Settings {
   const rows = db.prepare('SELECT key, value FROM settings').all() as { key: string; value: string }[];
@@ -80,4 +81,52 @@ export function createNotification(db: Db, n: { kind: NotificationKind; title: s
 
 export function markNotificationRead(db: Db, id: string): boolean {
   return Number(db.prepare('UPDATE notifications SET read = 1 WHERE id = ?').run(id).changes) > 0;
+}
+
+export type ProjectPref = { key: string; path: string; hidden: boolean | null; pinned: boolean; extra: boolean };
+type PrefRow = { key: string; path: string; hidden: number | null; pinned: number; extra: number };
+const toPref = (r: PrefRow): ProjectPref => ({ key: r.key, path: r.path, hidden: r.hidden === null ? null : r.hidden === 1, pinned: r.pinned === 1, extra: r.extra === 1 });
+
+export function listProjectPrefs(db: Db): ProjectPref[] {
+  return (db.prepare('SELECT key, path, hidden, pinned, extra FROM projects_prefs').all() as PrefRow[]).map(toPref);
+}
+
+export function upsertProjectPref(db: Db, path: string, patch: { hidden?: boolean | null; pinned?: boolean; extra?: boolean }): ProjectPref {
+  const key = pathKey(path);
+  const cur = db.prepare('SELECT key, path, hidden, pinned, extra FROM projects_prefs WHERE key = ?').get(key) as PrefRow | undefined;
+  const base: ProjectPref = cur ? toPref(cur) : { key, path, hidden: null, pinned: false, extra: false };
+  const next: ProjectPref = { ...base, ...patch, key, path };
+  db.prepare(
+    `INSERT INTO projects_prefs (key, path, hidden, pinned, extra) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(key) DO UPDATE SET path = excluded.path, hidden = excluded.hidden, pinned = excluded.pinned, extra = excluded.extra`,
+  ).run(key, path, next.hidden === null ? null : Number(next.hidden), Number(next.pinned), Number(next.extra));
+  return next;
+}
+
+export function deleteProjectPref(db: Db, path: string): boolean {
+  return Number(db.prepare('DELETE FROM projects_prefs WHERE key = ?').run(pathKey(path)).changes) > 0;
+}
+
+export function listProjectWorkspaces(db: Db): Record<string, string> {
+  const rows = db.prepare('SELECT project_key, workspace_id FROM project_workspaces').all() as { project_key: string; workspace_id: string }[];
+  return Object.fromEntries(rows.map((r) => [r.project_key, r.workspace_id]));
+}
+
+export function setProjectWorkspace(db: Db, path: string, workspaceId: string): boolean {
+  if (!db.prepare('SELECT 1 FROM workspaces WHERE id = ?').get(workspaceId)) return false;
+  db.prepare('INSERT INTO project_workspaces (project_key, workspace_id) VALUES (?, ?) ON CONFLICT(project_key) DO UPDATE SET workspace_id = excluded.workspace_id').run(pathKey(path), workspaceId);
+  return true;
+}
+
+export function insertSample(db: Db, s: Sample & { disks: Disk[] | null }): void {
+  db.prepare('INSERT OR REPLACE INTO telemetry_samples (ts, cpu, ram_used, ram_total, net_rx, net_tx, disk_json) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run(s.ts, s.cpu, s.ramUsed, s.ramTotal, s.netRx, s.netTx, JSON.stringify(s.disks ?? []));
+}
+
+export function listSamples(db: Db, since: number): Sample[] {
+  return db.prepare('SELECT ts, cpu, ram_used AS ramUsed, ram_total AS ramTotal, net_rx AS netRx, net_tx AS netTx FROM telemetry_samples WHERE ts >= ? ORDER BY ts').all(since) as Sample[];
+}
+
+export function pruneSamples(db: Db, before: number): number {
+  return Number(db.prepare('DELETE FROM telemetry_samples WHERE ts < ?').run(before).changes);
 }

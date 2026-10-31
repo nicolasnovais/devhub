@@ -20,6 +20,26 @@ const MIGRATIONS: string[] = [
      id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL,
      created_at TEXT NOT NULL, read INTEGER NOT NULL DEFAULT 0
    );`,
+  `CREATE TABLE projects_prefs (
+     key TEXT PRIMARY KEY,
+     path TEXT NOT NULL,
+     hidden INTEGER,
+     pinned INTEGER NOT NULL DEFAULT 0,
+     extra INTEGER NOT NULL DEFAULT 0
+   );
+   CREATE TABLE project_workspaces (
+     project_key TEXT PRIMARY KEY,
+     workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE
+   );
+   CREATE TABLE telemetry_samples (
+     ts INTEGER PRIMARY KEY,
+     cpu REAL NOT NULL,
+     ram_used INTEGER NOT NULL,
+     ram_total INTEGER NOT NULL,
+     net_rx INTEGER NOT NULL,
+     net_tx INTEGER NOT NULL,
+     disk_json TEXT NOT NULL
+   );`,
 ];
 
 export function openDb(file: string): Db {

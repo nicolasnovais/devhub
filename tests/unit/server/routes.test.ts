@@ -25,6 +25,12 @@ describe('settings', () => {
     expect((await call('PUT', '/api/settings', { hacker: 1 })).statusCode).toBe(400);
     expect((await call('PUT', '/api/settings', { volume: 3 })).statusCode).toBe(400);
   });
+  it('accepts the E2 keys', async () => {
+    const r = await call('PUT', '/api/settings', { projectRoots: ['C:\\Code'], defaultShell: 'gitbash', keepAwake: 'off' });
+    expect(r.json()).toMatchObject({ projectRoots: ['C:\\Code'], defaultShell: 'gitbash', keepAwake: 'off' });
+    expect((await call('PUT', '/api/settings', { keepAwake: 'sempre' })).statusCode).toBe(400);
+    expect((await call('PUT', '/api/settings', { projectRoots: [''] })).statusCode).toBe(400);
+  });
 });
 
 describe('workspaces', () => {
