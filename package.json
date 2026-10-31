@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=24" },
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "dev": "concurrently -k -n server,web \"node --watch server/index.ts --dev\" \"vite --config web/vite.config.ts\"",
     "build": "vite build --config web/vite.config.ts",
@@ -18,6 +20,10 @@
     "@fastify/cookie": "11.1.5",
     "@fastify/static": "10.1.8",
     "@fastify/websocket": "11.3.4",
+    "@lydell/node-pty": "1.2.0-beta.15",
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/addon-web-links": "0.12.0",
+    "@xterm/xterm": "6.0.0",
     "fastify": "5.12.7",
     "react": "19.3.1",
     "react-dom": "19.3.1",

@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { ALLOWED_ORIGINS, buildApp } from '../../../server/app.ts';
 import { createBus, type Bus } from '../../../server/bus.ts';
 import { openDb } from '../../../server/db.ts';
+import { emptyTelemetry } from '../../../shared/types.ts';
 
 const TOKEN = 'w'.repeat(64);
 let app: FastifyInstance;
@@ -23,7 +24,7 @@ describe('/ws', () => {
   });
 
   it('sends the last telemetry on connect and streams bus events', async () => {
-    const t = { type: 'telemetry' as const, data: { cpu: 10, ramUsed: 1, ramTotal: 2, ts: 1 } };
+    const t = { type: 'telemetry' as const, data: emptyTelemetry({ cpu: 10, ramUsed: 1, ramTotal: 2, ts: 1 }) };
     bus.emit(t);
     let first: Promise<unknown> | undefined;
     const ws = await app.injectWS('/ws', { headers: { cookie: `devhub=${TOKEN}` } }, { onInit: (sock) => { first = nextMessage(sock); } });

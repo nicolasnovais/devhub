@@ -1,5 +1,6 @@
 import os from 'node:os';
 import type { Bus } from './bus.ts';
+import { emptyTelemetry } from '../shared/types.ts';
 
 export type CpuTimes = { idle: number; total: number };
 
@@ -25,7 +26,7 @@ export function startTelemetry(bus: Bus, intervalMs = 1000): () => void {
   const timer = setInterval(() => {
     const next = readCpuTimes();
     const ramTotal = os.totalmem();
-    bus.emit({ type: 'telemetry', data: { cpu: cpuPercent(prev, next), ramUsed: ramTotal - os.freemem(), ramTotal, ts: Date.now() } });
+    bus.emit({ type: 'telemetry', data: emptyTelemetry({ cpu: cpuPercent(prev, next), ramUsed: ramTotal - os.freemem(), ramTotal, ts: Date.now() }) });
     prev = next;
   }, intervalMs);
   return () => clearInterval(timer);

@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { ALLOWED_ORIGINS, buildApp } from '../../../server/app.ts';
 import { createBus } from '../../../server/bus.ts';
 import { openDb } from '../../../server/db.ts';
+import { emptyTelemetry } from '../../../shared/types.ts';
 
 const TOKEN = 't'.repeat(64);
 let app: FastifyInstance;
@@ -74,7 +75,7 @@ describe('bus', () => {
     const bus = createBus();
     const got: string[] = [];
     const off = bus.on((e) => got.push(e.type));
-    const t = { type: 'telemetry' as const, data: { cpu: 1, ramUsed: 1, ramTotal: 2, ts: 1 } };
+    const t = { type: 'telemetry' as const, data: emptyTelemetry({ cpu: 1, ramUsed: 1, ramTotal: 2, ts: 1 }) };
     bus.emit(t);
     off();
     bus.emit(t);
