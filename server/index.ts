@@ -96,7 +96,7 @@ if (db) {
       const roots = JSON.stringify(effectiveRoots(s));
       if (roots !== lastRoots) {
         lastRoots = roots;
-        void reg.refresh();
+        reg.refresh().catch((err) => console.error('DEVHUB: falha ao reler os projetos', err));
       }
       if (s.keepAwake !== ka.state().mode) ka.setMode(s.keepAwake);
     },
@@ -119,16 +119,23 @@ console.log(`DEVHUB pronto em http://127.0.0.1:${config.port}/auth?t=${config.to
 
 let closing = false;
 const shutdown = async () => {
-  if (closing) return;
+  if (closing) process.exit(1);
   closing = true;
-  for (const stop of stops) await stop();
-  keepAwake?.stop();
-  await manager?.shutdown();
-  registry?.stop();
-  ps.stop();
-  await app.close();
-  db?.close();
-  process.exit(0);
+  let code = 0;
+  try {
+    for (const stop of stops) await stop();
+    keepAwake?.stop();
+    await manager?.shutdown();
+    registry?.stop();
+    ps.stop();
+    await app.close();
+    db?.close();
+  } catch (err) {
+    code = 1;
+    console.error('DEVHUB: erro ao encerrar', err);
+  } finally {
+    process.exit(code);
+  }
 };
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);

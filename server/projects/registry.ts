@@ -106,7 +106,7 @@ export function createProjectRegistry(d: RegistryDeps): ProjectRegistry {
     if (rescanTimer || stopped) return;
     rescanTimer = setTimeout(() => {
       rescanTimer = null;
-      void reg.refresh();
+      reg.refresh().catch((err) => console.error('DEVHUB: falha ao reler os projetos', err));
     }, debounceMs);
   };
   const rewatch = () => {

@@ -82,6 +82,25 @@ describe('project registry', () => {
     expect(watchers.size).toBe(0);
   });
 
+  it('logs instead of leaking a rejection when a watcher-triggered rescan fails', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      const { reg, watchers, scan } = setup({ scanned: [sc('vp')] });
+      await reg.start();
+      scan.mockRejectedValueOnce(new Error('boom'));
+      watchers.get('C:\\Code')!('novo');
+      await flush();
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(unhandled).not.toHaveBeenCalled();
+      reg.stop();
+    } finally {
+      process.off('unhandledRejection', unhandled);
+      spy.mockRestore();
+    }
+  });
+
   it('remerge applies new prefs without scanning', async () => {
     let prefs: ProjectPref[] = [];
     const bus = createBus();
