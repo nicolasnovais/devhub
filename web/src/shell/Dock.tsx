@@ -12,16 +12,16 @@ export function Dock() {
 
   return (
     <nav className="dock" aria-label="Dock">
-      {APPS.map((a) => (
+      {APPS.filter((a) => a.dock !== false).map((a) => (
         <button
           key={a.id}
           aria-label={a.title}
-          className={`${running.has(a.id) ? 'running' : ''} ${focusedApp === a.id ? 'act' : ''} ${a.stage !== 'E1' ? 'future' : ''}`}
+          className={`${running.has(a.id) ? 'running' : ''} ${focusedApp === a.id ? 'act' : ''} ${a.future ? 'future' : ''}`}
           onClick={() => openApp(a.id)}
         >
           <Icon name={a.icon} size={21} />
-          {a.stage !== 'E1' && <span className="stage">{a.stage}</span>}
-          <span className="tip">{a.title}{a.stage !== 'E1' ? ` · chega na ${a.stage}` : ''}</span>
+          {a.future && <span className="stage">{a.stage}</span>}
+          <span className="tip">{a.title}{a.future ? ` · chega na ${a.stage}` : ''}</span>
         </button>
       ))}
       <hr />

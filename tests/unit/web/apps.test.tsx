@@ -10,6 +10,11 @@ describe('apps registry', () => {
     expect(APPS.filter((a) => a.stage === 'E1').map((a) => a.id)).toEqual(['settings', 'notifications', 'about']);
   });
 
+  it('ships Projetos as a real app', () => {
+    expect(appById('projetos')!.future).toBeUndefined();
+    expect(appById('arquivos')!.future).toBe(true);
+  });
+
   it('renders placeholders that announce their delivery', () => {
     const files = appById('arquivos')!;
     const C = files.component;

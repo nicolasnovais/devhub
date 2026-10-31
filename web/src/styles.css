@@ -197,3 +197,28 @@ h1, h2, h3 { font-family: var(--head); font-weight: 600; }
 .welcome b { color: var(--y); }
 .boot-hint { position: fixed; bottom: 18px; left: 0; right: 0; text-align: center; color: var(--mute); font-size: 11px; }
 @media (prefers-reduced-motion: reduce) { .boot-logo .hex, .boot-logo .dh { animation-duration: 0.01s; } }
+
+/* ───── E2: projects ───── */
+.projects { position: relative; display: flex; flex-direction: column; gap: 12px; min-height: 100%; }
+.banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; border: 1px solid var(--line); background: var(--card2); }
+.banner.warn { border-color: rgba(252, 238, 10, 0.4); color: var(--y); }
+.pfilter { flex: 1; min-width: 160px; padding: 8px 12px; background: #000; border: 1px solid var(--line); color: var(--txt); }
+.pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.pcard { display: flex; flex-direction: column; gap: 6px; padding: 12px; text-align: left; border: 1px solid var(--line); background: var(--card2); color: var(--txt); }
+.pcard:hover { border-color: rgba(252, 238, 10, 0.45); }
+.pcard.run { border-color: rgba(0, 229, 245, 0.45); }
+.pcard.hid { opacity: 0.55; border-style: dashed; }
+.ptitle { display: flex; align-items: center; gap: 8px; font: 700 16px var(--head); }
+.pstate { margin-left: auto; font: 500 12px var(--mono); color: var(--mute); }
+.pcard.run .pstate { color: var(--cyan); }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.tag { font-size: 12px; padding: 1px 7px; border: 1px solid var(--line); color: var(--sub); }
+.tag.c { border-color: rgba(0, 229, 245, 0.4); color: var(--cyan); }
+.meta { font-size: 13px; color: var(--sub); }
+.meta .warn, .gchip.warn { color: var(--y); }
+.star { color: var(--mute); }
+.star.on { color: var(--y); }
+.pfoot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: auto; }
+.ctx { position: absolute; z-index: 20; list-style: none; min-width: 190px; padding: 4px; background: #000; border: 1px solid var(--line); box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6); }
+.ctx button { width: 100%; padding: 8px 10px; text-align: left; color: var(--txt); }
+.ctx button:hover, .ctx button:focus-visible { background: rgba(252, 238, 10, 0.1); color: var(--y); }

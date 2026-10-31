@@ -56,7 +56,7 @@ export function useCoreActions(): void {
   useEffect(() => {
     const settings = useSettings.getState();
     const actions = [
-      ...APPS.map((a) => ({ id: `app:${a.id}`, title: `Abrir ${a.title}`, group: a.stage === 'E1' ? 'app' : `app · ${a.stage}`, run: () => openApp(a.id) })),
+      ...APPS.filter((a) => a.dock !== false).map((a) => ({ id: `app:${a.id}`, title: `Abrir ${a.title}`, group: a.future ? `app · ${a.stage}` : 'app', run: () => openApp(a.id) })),
       ...list.map((w, i) => ({ id: `ws:${w.id}`, title: `Ir para ${w.name}`, group: `espaço · Ctrl ${i + 1}`, run: () => switchWorkspace(w.id) })),
       { id: 'ws:new', title: 'Novo espaço', group: 'espaço', run: async () => { const ws = await useWorkspaces.getState().create(`Espaço ${useWorkspaces.getState().list.length + 1}`); await switchWorkspace(ws.id); } },
       { id: 'q:auto', title: 'Qualidade 3D: Automático', group: 'visual', run: () => settings.update({ quality: 'auto' }) },

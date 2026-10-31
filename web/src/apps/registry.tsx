@@ -3,6 +3,7 @@ import { AboutApp } from './About.tsx';
 import type { IconName } from './icons.tsx';
 import { NotificationsApp } from './Notifications.tsx';
 import { makePlaceholder } from './Placeholder.tsx';
+import { ProjectsApp } from './Projects.tsx';
 import { SettingsApp } from './Settings.tsx';
 
 export type Stage = 'E1' | 'E2' | 'E3' | 'E4' | 'E5' | 'E6';
@@ -15,17 +16,21 @@ export type AppDef = {
   size: { w: number; h: number };
   component: ComponentType<{ winId: string }>;
   teaser?: string[];
+  /** Placeholder for a later delivery. */
+  future?: boolean;
+  /** False hides the app from the dock and the "Abrir …" palette actions. */
+  dock?: boolean;
 };
 
 const future = (id: string, title: string, icon: IconName, stage: Stage, teaser: string[]): AppDef => ({
-  id, title, icon, stage, singleton: true, size: { w: 0.4, h: 0.5 }, component: makePlaceholder(title, stage, teaser),
+  id, title, icon, stage, singleton: true, future: true, size: { w: 0.4, h: 0.5 }, component: makePlaceholder(title, stage, teaser),
 });
 
 export const APPS: AppDef[] = [
   { id: 'settings', title: 'Configurações', icon: 'settings', stage: 'E1', singleton: true, size: { w: 0.42, h: 0.72 }, component: SettingsApp },
   { id: 'notifications', title: 'Notificações', icon: 'bell', stage: 'E1', singleton: true, size: { w: 0.34, h: 0.7 }, component: NotificationsApp },
   { id: 'about', title: 'Sobre', icon: 'info', stage: 'E1', singleton: true, size: { w: 0.36, h: 0.5 }, component: AboutApp },
-  future('projetos', 'Projetos', 'grid', 'E2', ['ligar e desligar os servidores dos projetos', 'mostrar logs ao vivo', 'rodar scripts npm e editar variáveis de ambiente']),
+  { id: 'projetos', title: 'Projetos', icon: 'grid', stage: 'E2', singleton: true, size: { w: 0.5, h: 0.7 }, component: ProjectsApp },
   future('terminal', 'Terminal', 'terminal', 'E2', ['abrir um terminal real dentro do DEVHUB', 'ter abas por projeto']),
   future('telemetria', 'Telemetria', 'pulse', 'E2', ['mostrar CPU, RAM, GPU e rede em detalhe', 'listar processos e portas', 'encerrar processos travados']),
   future('arquivos', 'Arquivos', 'folder', 'E3', ['navegar pelas pastas dos projetos', 'pré-visualizar código, imagens e markdown', 'buscar por nome e por conteúdo']),
