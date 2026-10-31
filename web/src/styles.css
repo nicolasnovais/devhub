@@ -244,3 +244,22 @@ h1, h2, h3 { font-family: var(--head); font-weight: 600; }
 .tended, .tempty { position: absolute; inset: auto 12px 12px 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; background: rgba(7, 2, 10, 0.95); border: 1px solid rgba(252, 238, 10, 0.4); }
 .tempty { inset: 0; justify-content: center; flex-direction: column; border: 0; }
 .tclose { position: absolute; inset: 0; z-index: 5; display: grid; place-content: center; gap: 14px; padding: 24px; text-align: center; background: rgba(7, 2, 10, 0.92); }
+
+/* ───── E2: project panel ───── */
+.panel .ph { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; }
+.panel .ph h2 { margin: 0; font-size: 22px; }
+.panel .ph .star { margin-left: auto; font-size: 18px; }
+.panel .path { color: var(--mute); font-size: 12px; word-break: break-all; margin: 2px 0 12px; }
+.gitline { display: flex; flex-wrap: wrap; gap: 8px; }
+.gchip { padding: 5px 10px; background: var(--card2); border: 1px solid var(--line); }
+.gchip.warn { border-color: rgba(252, 238, 10, 0.35); }
+.scripts { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; }
+.sb { display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); background: var(--card2); color: var(--txt); text-align: left; }
+.sb:hover { border-color: rgba(252, 238, 10, 0.45); }
+.sb em { font-style: normal; color: var(--mute); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb.run { border-color: rgba(0, 229, 245, 0.5); color: var(--cyan); }
+.sb.run em { color: var(--cyan); }
+.port { display: flex; justify-content: space-between; padding: 8px 10px; border: 1px solid rgba(0, 229, 245, 0.3); background: rgba(0, 229, 245, 0.05); margin-bottom: 6px; }
+.port a { color: var(--cyan); }
+.readme { color: var(--sub); border-left: 2px solid var(--line); padding-left: 10px; }
+.acts { display: flex; gap: 6px; flex-wrap: wrap; }
