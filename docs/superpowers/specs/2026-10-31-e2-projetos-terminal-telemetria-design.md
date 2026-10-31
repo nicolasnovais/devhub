@@ -375,3 +375,21 @@ Atualização de `docs/checklist-manual.md` com:
 - A revisão do branch inteiro está limpa.
 - O usuário roda o checklist manual da E2 e aprova.
 - README atualizado com os apps novos, os atalhos do terminal e o modo manter ligado.
+
+## 12. Ajustes feitos ao escrever o plano (2026-10-31)
+
+Estas decisões substituem o texto das seções acima onde houver conflito.
+
+1. **Verificação do manter ligado (7.5) já feita.** Com o processo segurando `ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED`, `CallNtPowerInformation(16)` passou de `0x1` para `0x3` e voltou para `0x1` quando o processo morreu. O script do usuário continua intocado.
+2. **O processo de manter ligado vigia o servidor.** No Windows, um filho não morre junto com o pai. O script do processo confere a cada 5 s se o PID do servidor ainda existe e sai quando ele some.
+3. **Sem evento `project:git`.** O registro reenvia a lista completa em `projects` (com atraso de 200 ms para agrupar mudanças). Um cliente que conecta recebe o último estado pela reprodução de eventos do `/ws`.
+4. **Reprodução no `/ws`.** Ao conectar, o servidor envia o último evento de `telemetry`, `projects`, `pty:list`, `procs` e `keepawake`.
+5. **Botões de script encerram a sessão junto com o script.** A aba executa `npm run <script>; exit $LASTEXITCODE` (PowerShell) ou `npm run <script>; exit $?` (Git Bash). O código de saída da sessão é o do script, e "reiniciar" roda o script de novo. Ctrl+C (código `0xC000013A`) não gera alerta.
+6. **`POST /api/pty` usa `script` em vez de `command`.** `cwd` é opcional; o padrão é a pasta do projeto ou a primeira raiz válida. Nova rota `GET /api/pty/shells` lista os shells encontrados.
+7. **Sem `GET /api/projects/workspace`.** Cada projeto já traz `workspaceId` na lista.
+8. **Sem `PUT /api/keepawake`.** O modo é a configuração `keepAwake`, alterada por `PUT /api/settings`.
+9. **Modo degradado do banco igual à E1.** O boot já para com o erro do banco, então o front não chega a usar Projetos ou Terminal nesse modo. A última linha da tabela da seção 9 deixa de valer.
+10. **Gráfico da Telemetria recarrega o histórico a cada 10 s** em vez de receber pontos pelo WebSocket. Os cartões continuam ao vivo.
+11. **Painel de projeto sem pasta:** mostra "pasta não encontrada" e, para pastas extras, o botão remover. A ação "localizar" fica fora.
+12. **Ambiente dos shells sem `DEVHUB_TOKEN`.** O servidor remove essa variável antes de abrir o shell.
+13. **PowerShell 7 não está instalado nesta máquina.** A lista de shells inclui `pwsh` só quando o executável existe. O padrão aqui fica Windows PowerShell.
