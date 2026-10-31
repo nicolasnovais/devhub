@@ -33,6 +33,25 @@ describe('dock + desktop', () => {
   });
 });
 
+describe('desktop window stacking', () => {
+  it('raises a window with z-index only and never moves its DOM node (a moved node swallows the click)', () => {
+    render(<Desktop />);
+    let a = '';
+    let b = '';
+    act(() => {
+      a = useWm.getState().open('about');
+      b = useWm.getState().open('settings');
+    });
+    const dom = () => [...document.querySelectorAll('[data-testid="window"]')].map((n) => n.getAttribute('data-app'));
+    const before = dom();
+    act(() => useWm.getState().focus(a));
+    expect(dom()).toEqual(before);
+    expect(useWm.getState().order).toEqual([b, a]);
+    const z = (app: string) => Number((document.querySelector(`[data-app="${app}"]`) as HTMLElement).style.zIndex);
+    expect(z('about')).toBeGreaterThan(z('settings'));
+  });
+});
+
 describe('toasts', () => {
   it('dismisses a toast from its button', () => {
     useNotify.setState({ toasts: [{ id: 't1', kind: 'info', title: 'Olá', body: 'corpo', read: false, createdAt: new Date().toISOString() }] });

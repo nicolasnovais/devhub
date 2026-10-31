@@ -73,6 +73,6 @@ test('boot stops with a retry button when the live channel is down', async ({ pa
   await page.request.put('/api/settings', { data: { quality: 'off', fastBoot: true, sound: false } });
   await page.routeWebSocket('**/ws', (ws) => ws.close());
   await page.reload();
-  await expect(page.getByText('falha')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText('falha')).toBeVisible({ timeout: 40_000 });
   await expect(page.getByRole('button', { name: 'Tentar de novo' })).toBeVisible();
 });

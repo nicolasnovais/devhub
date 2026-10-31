@@ -34,3 +34,40 @@ Marque cada item no seu PC. Se algo falhar, anote o que viu e me mostre.
 - [ ] Em data/logs, o link de acesso aparece como t=*** (o token não fica gravado no log).
 - [ ] O app Sobre mostra "Iniciar com o Windows: Instalado".
 - [ ] `npm run autostart:remove` desfaz tudo, e o próximo logon não abre o DEVHUB.
+
+# Checklist manual · E2 Projetos, Terminal e Telemetria
+
+Rode com `npm run build` e `npm start` (ou pelo atalho DEVHUB). Marque cada item.
+
+## Projetos
+
+- [ ] O app Projetos lista varzeapro, devhub, Oversight e Placar. Claude_Economia aparece só em "Escondidos".
+- [ ] varzeapro mostra Next.js e a linha de git (branch, commits sem push e arquivos alterados batem com `git status`).
+- [ ] Clique direito → Fixar coloca o projeto no topo e o estado volta igual depois de recarregar.
+- [ ] Abrir o varzeapro cria o espaço "varzeapro" com o painel à esquerda e o terminal à direita. Abrir de novo volta ao mesmo espaço.
+- [ ] Criar uma pasta nova em Desktop\Codigos faz ela aparecer na lista em poucos segundos.
+- [ ] "Abrir no VSCode" e "Abrir pasta" abrem o projeto certo.
+
+## Terminal
+
+- [ ] O terminal abre no Windows PowerShell na pasta do projeto. `git status`, `npm -v` e `claude --version` funcionam.
+- [ ] Programas interativos funcionam: `npm init` (responder as perguntas) e um `git` que pede confirmação.
+- [ ] Ctrl+C interrompe um comando. Ctrl+Shift+C copia a seleção e Ctrl+Shift+V cola.
+- [ ] Recarregar a página (F5) mantém a saída e o processo do terminal.
+- [ ] Fechar a janela com um processo rodando pergunta o que fazer. "Manter em segundo plano" deixa a sessão em "Segundo plano" e dá para reconectar.
+- [ ] O botão `dev` do varzeapro abre a aba "dev", o botão vira "rodando ●" e a porta :3000 aparece no painel com o link funcionando.
+- [ ] Parar o `dev` com Ctrl+C não gera alerta. Um script que falha (por exemplo, `build` com erro) gera a notificação "build do varzeapro caiu".
+
+## Telemetria
+
+- [ ] Os cartões de CPU, RAM, disco e rede mudam a cada segundo. O cartão de temperatura não aparece.
+- [ ] O gráfico de 1 h mostra linhas depois de alguns minutos com o DEVHUB aberto.
+- [ ] A tabela "Processos dos projetos" mostra o node do `npm run dev` do varzeapro com a porta :3000.
+- [ ] Com 4 terminais abertos e o 3D em qualidade Completo, o DEVHUB continua fluido.
+
+## Manter ligado
+
+- [ ] Com o modo automático e um `npm run dev` rodando, o chip mostra "ligado · auto (1 proc)".
+- [ ] Deixar o PC sem mexer por 16 minutos com o `npm run dev` rodando: o PC não desliga e `C:\Users\Nicolas\Scripts\auto-desligar\monitor.log` não registra "Aviso de desligamento".
+- [ ] Parar o `dev`: o chip mostra "ligado · auto (encerrando)" e, 2 minutos depois, "desligamento: normal".
+- [ ] Fechar o servidor do DEVHUB com o modo "ligado": em até 10 segundos não sobra nenhum `powershell.exe` do DEVHUB no Gerenciador de Tarefas.

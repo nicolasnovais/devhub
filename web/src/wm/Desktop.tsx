@@ -26,11 +26,15 @@ export function Desktop() {
     return () => ro.disconnect();
   }, []);
 
+  // Stable DOM order: stacking is done with z-index only. Moving a window's node on focus would swallow the click that focused it.
+  const stable = [...order].sort();
+  const zOf = new Map(order.map((id, z) => [id, z]));
+
   const p = preview ? zoneRect(preview) : null;
   return (
     <div ref={ref} className={`desktop ${leaving ? 'leaving' : ''}`} data-testid="desktop">
       <div key={activeId ?? 'none'} className="desk-layer">
-        {order.map((id, z) => wins[id] && <Window key={id} win={wins[id]} z={z} area={area} areaRef={ref} onPreview={setPreview} />)}
+        {stable.map((id) => wins[id] && <Window key={id} win={wins[id]} z={zOf.get(id)!} area={area} areaRef={ref} onPreview={setPreview} />)}
       </div>
       {p && <div className="snap-preview" style={{ left: `${p.x * 100}%`, top: `${p.y * 100}%`, width: `${p.w * 100}%`, height: `${p.h * 100}%` }} />}
     </div>
