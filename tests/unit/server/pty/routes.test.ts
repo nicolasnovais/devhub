@@ -85,6 +85,10 @@ describe('/api/pty', () => {
     expect((await call('POST', '/api/pty', { projectPath: alpha(), script: 'deploy' })).json().error).toBe('unknown_script');
     expect((await call('POST', '/api/pty', { projectPath: alpha(), script: 'dev; calc' })).statusCode).toBe(400);
     expect((await call('POST', '/api/pty', { projectPath: alpha(), script: 'constructor' })).json().error).toBe('unknown_script');
+    const stray = await call('POST', '/api/pty', { projectPath: alpha(), script: 'dev', cwd: join(alpha(), 'src') });
+    expect(stray.statusCode).toBe(400);
+    expect(stray.json().error).toBe('cwd_not_allowed');
+    expect((await call('POST', '/api/pty', { projectPath: alpha(), script: 'dev', cwd: alpha() })).statusCode).toBe(201);
     expect((await call('POST', '/api/pty', { projectPath: base })).json().error).toBe('unknown_project');
     expect((await call('POST', '/api/pty', { script: 'dev' })).json().error).toBe('unknown_script');
     expect((await call('POST', '/api/pty', { shell: 'pwsh' })).json().error).toBe('shell_unavailable');
@@ -157,7 +161,11 @@ describe('/ws/pty/:id', () => {
 
   it('rejects missing cookies and foreign origins', async () => {
     const { id } = (await call('POST', '/api/pty', {})).json();
-    await expect(app.injectWS(`/ws/pty/${id}`)).rejects.toThrow();
-    await expect(app.injectWS(`/ws/pty/${id}`, { headers: { cookie: `devhub=${TOKEN}`, origin: 'http://evil.example' } })).rejects.toThrow();
+    await expect(app.injectWS(`/ws/pty/${id}`)).rejects.toThrow(/401/);
+    await expect(app.injectWS(`/ws/pty/${id}`, { headers: { cookie: `devhub=${TOKEN}`, origin: 'http://evil.example' } })).rejects.toThrow(/403/);
+    const { msgs, ws } = await open(id, { origin: 'http://127.0.0.1:7777' });
+    await until(() => msgs.length >= 1);
+    expect(JSON.parse(String(msgs[0]))).toEqual({ t: 'replay-end' });
+    ws.terminate();
   });
 });

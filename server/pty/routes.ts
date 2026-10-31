@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { PtyServerMsg, ShellId } from '../../shared/types.ts';
-import { resolveAllowed } from '../paths.ts';
+import { pathKey, realDir, resolveAllowed } from '../paths.ts';
 import type { Services } from '../services.ts';
 import { parseClientMsg } from './protocol.ts';
 import { MAX_SESSIONS } from './sessions.ts';
@@ -37,7 +37,12 @@ export function registerPtyRoutes(app: FastifyInstance, s: Services): void {
       return reply.code(400).send({ error: 'unknown_script' });
     }
     const wanted = b.cwd ?? project?.path ?? s.projects.state().roots.find((r) => r.ok)?.path;
-    const cwd = wanted ? await resolveAllowed(wanted, s.projects.allowedDirs()) : null;
+    let cwd = wanted ? await resolveAllowed(wanted, s.projects.allowedDirs()) : null;
+    // A script always runs in its own project folder: a differing cwd would run an unchecked package.json.
+    if (cwd && b.script !== undefined && b.cwd !== undefined) {
+      const proj = await realDir(project!.path);
+      if (!proj || pathKey(cwd) !== pathKey(proj)) cwd = null;
+    }
     if (!cwd) return reply.code(400).send({ error: 'cwd_not_allowed', message: 'Pasta fora dos projetos' });
     const shell = pickShell(pty.shells, b.shell, s.settings().defaultShell);
     if (!shell) return reply.code(400).send({ error: 'shell_unavailable' });
