@@ -6,7 +6,7 @@ import { createBus } from './bus.ts';
 import { loadConfig } from './config.ts';
 import { openDb, type Db } from './db.ts';
 import { isAutostartInstalled } from './system.ts';
-import { startTelemetry } from './telemetry.ts';
+import { startTelemetry } from './telemetry/system.ts';
 
 const root = resolve(import.meta.dirname, '..');
 const dataDir = process.env.DEVHUB_DATA ?? join(root, 'data');
