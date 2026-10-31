@@ -2,6 +2,7 @@ import type { Settings } from '../shared/types.ts';
 import type { ProjectRegistry } from './projects/registry.ts';
 import type { PtyManager } from './pty/sessions.ts';
 import type { ShellSpec } from './pty/shells.ts';
+import type { History } from './telemetry/history.ts';
 
 export type PtyServices = {
   /** Null when node-pty failed to load; routes answer 503 with `error`. */
@@ -20,4 +21,5 @@ export type Services = {
   /** Called after PUT /api/settings stores a change. */
   onSettings: (s: Settings) => void;
   pty?: PtyServices;
+  history?: History;
 };

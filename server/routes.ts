@@ -3,6 +3,7 @@ import type { Settings, SystemInfo, WindowRow } from '../shared/types.ts';
 import { registerProjectRoutes } from './projects/routes.ts';
 import { registerPtyRoutes } from './pty/routes.ts';
 import * as repo from './repo.ts';
+import { registerTelemetryRoutes } from './telemetry/routes.ts';
 
 // `additionalProperties: { not: {} }` instead of `false`: Fastify's default Ajv has removeAdditional on,
 // which strips unknown keys under `false` and would turn { hacker: 1 } into {} (200) instead of a 400.
@@ -118,6 +119,7 @@ export function registerRoutes(app: FastifyInstance): void {
   const services = app.devhub.services;
   if (services) {
     registerProjectRoutes(app, services);
+    registerTelemetryRoutes(app, services);
     if (services.pty) registerPtyRoutes(app, services);
   }
 }
