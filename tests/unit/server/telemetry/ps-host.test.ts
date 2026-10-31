@@ -82,6 +82,36 @@ describe('createPsHost', () => {
     expect(children).toHaveLength(3);
   });
 
+  it('treats a child error as a death and restarts after 1 s', async () => {
+    vi.useFakeTimers();
+    const children: Fake[] = [];
+    const host = createPsHost({ spawn: () => { const c = fakeChild(); children.push(c); return c; } });
+    const q = host.query('net');
+    (children[0] as unknown as EventEmitter).emit('error', new Error('boom'));
+    await expect(q).rejects.toThrow('ps_host_exited');
+    expect(host.up()).toBe(false);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(children).toHaveLength(2);
+    expect(host.up()).toBe(true);
+    host.stop();
+  });
+
+  it('survives a spawn that throws and retries after 1 s', async () => {
+    vi.useFakeTimers();
+    let calls = 0;
+    const host = createPsHost({
+      spawn: () => {
+        if (++calls === 1) throw new Error('ENOENT');
+        return fakeChild();
+      },
+    });
+    expect(host.up()).toBe(false);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(calls).toBe(2);
+    expect(host.up()).toBe(true);
+    host.stop();
+  });
+
   it('splits replies that arrive in pieces', async () => {
     const c = fakeChild();
     const host = createPsHost({ spawn: () => c });

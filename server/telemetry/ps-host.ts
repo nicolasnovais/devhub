@@ -31,7 +31,7 @@ export function parseReply(line: string): Reply | null {
   }
 }
 
-export type ChildLike = { stdin: Writable; stdout: Readable; on(ev: 'exit', fn: () => void): unknown; kill(): unknown };
+export type ChildLike = { stdin: Writable; stdout: Readable; on(ev: 'exit' | 'error', fn: () => void): unknown; kill(): unknown };
 export type PsHost = { query(name: QueryName): Promise<unknown[]>; up(): boolean; stop(): void };
 
 const spawnPowerShell = (): ChildLike =>
@@ -91,8 +91,17 @@ export function createPsHost(o: { spawn?: () => ChildLike; timeoutMs?: number; m
   };
   function start() {
     if (stopped) return;
-    const c = spawnChild();
+    let c: ChildLike;
+    try {
+      c = spawnChild();
+    } catch {
+      child = null;
+      scheduleRestart();
+      return;
+    }
     child = c;
+    timeouts = 0;
+    c.stdout.setEncoding?.('utf8');
     let buf = '';
     c.stdout.on('data', (chunk: Buffer | string) => {
       buf += String(chunk);
@@ -104,12 +113,14 @@ export function createPsHost(o: { spawn?: () => ChildLike; timeoutMs?: number; m
       }
     });
     c.stdin.on('error', () => {});
-    c.on('exit', () => {
-      if (child !== c) return; // recycled or stopped on purpose
+    const onGone = () => {
+      if (child !== c) return; // recycled, stopped, or already handled
       child = null;
       failAll('ps_host_exited');
       scheduleRestart();
-    });
+    };
+    c.on('exit', onGone);
+    c.on('error', onGone);
     c.stdin.write(`${PRELUDE}\n`);
   }
 
