@@ -222,3 +222,25 @@ h1, h2, h3 { font-family: var(--head); font-weight: 600; }
 .ctx { position: absolute; z-index: 20; list-style: none; min-width: 190px; padding: 4px; background: #000; border: 1px solid var(--line); box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6); }
 .ctx button { width: 100%; padding: 8px 10px; text-align: left; color: var(--txt); }
 .ctx button:hover, .ctx button:focus-visible { background: rgba(252, 238, 10, 0.1); color: var(--y); }
+
+/* ───── E2: terminal ───── */
+.app.terminal { position: relative; display: flex; flex-direction: column; height: 100%; padding: 0; }
+.ttabs { display: flex; align-items: stretch; border-bottom: 1px solid var(--line); flex: none; overflow-x: auto; }
+.tt { display: flex; align-items: center; border-right: 1px solid var(--line); color: var(--sub); font-size: 13px; white-space: nowrap; }
+.tt > button[role='tab'] { display: flex; align-items: center; gap: 6px; padding: 8px 10px 8px 14px; }
+.tt.act { color: var(--txt); background: rgba(252, 238, 10, 0.06); box-shadow: inset 0 -2px 0 var(--y); }
+.tt .tx { padding: 8px 10px 8px 4px; color: var(--mute); }
+.tt .tx:hover { color: var(--red); }
+.tt.plus, .tt.bgbtn { padding: 8px 14px; color: var(--mute); }
+.tt.plus:hover, .tt.bgbtn:hover { color: var(--y); }
+.dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--cyan); }
+.ttinfo { margin-left: auto; padding: 8px 12px; color: var(--mute); font-size: 12px; white-space: nowrap; }
+.bglist { list-style: none; border-bottom: 1px solid var(--line); background: #000; }
+.bglist li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 12px; }
+.bglist small { color: var(--mute); margin-left: 8px; }
+.tbody { position: relative; flex: 1; min-height: 0; background: #050205; }
+.termview { position: absolute; inset: 0; padding: 8px 4px 4px 10px; }
+.xhost { flex: 1; min-width: 0; min-height: 0; }
+.tended, .tempty { position: absolute; inset: auto 12px 12px 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; background: rgba(7, 2, 10, 0.95); border: 1px solid rgba(252, 238, 10, 0.4); }
+.tempty { inset: 0; justify-content: center; flex-direction: column; border: 0; }
+.tclose { position: absolute; inset: 0; z-index: 5; display: grid; place-content: center; gap: 14px; padding: 24px; text-align: center; background: rgba(7, 2, 10, 0.92); }

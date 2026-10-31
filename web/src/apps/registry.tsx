@@ -5,6 +5,7 @@ import { NotificationsApp } from './Notifications.tsx';
 import { makePlaceholder } from './Placeholder.tsx';
 import { ProjectsApp } from './Projects.tsx';
 import { SettingsApp } from './Settings.tsx';
+import { TerminalApp } from './Terminal.tsx';
 
 export type Stage = 'E1' | 'E2' | 'E3' | 'E4' | 'E5' | 'E6';
 export type AppDef = {
@@ -31,7 +32,7 @@ export const APPS: AppDef[] = [
   { id: 'notifications', title: 'Notificações', icon: 'bell', stage: 'E1', singleton: true, size: { w: 0.34, h: 0.7 }, component: NotificationsApp },
   { id: 'about', title: 'Sobre', icon: 'info', stage: 'E1', singleton: true, size: { w: 0.36, h: 0.5 }, component: AboutApp },
   { id: 'projetos', title: 'Projetos', icon: 'grid', stage: 'E2', singleton: true, size: { w: 0.5, h: 0.7 }, component: ProjectsApp },
-  future('terminal', 'Terminal', 'terminal', 'E2', ['abrir um terminal real dentro do DEVHUB', 'ter abas por projeto']),
+  { id: 'terminal', title: 'Terminal', icon: 'terminal', stage: 'E2', singleton: true, size: { w: 0.55, h: 0.62 }, component: TerminalApp },
   future('telemetria', 'Telemetria', 'pulse', 'E2', ['mostrar CPU, RAM, GPU e rede em detalhe', 'listar processos e portas', 'encerrar processos travados']),
   future('arquivos', 'Arquivos', 'folder', 'E3', ['navegar pelas pastas dos projetos', 'pré-visualizar código, imagens e markdown', 'buscar por nome e por conteúdo']),
   future('git', 'Git & Deploy', 'branch', 'E4', ['mostrar status e diff dos repositórios', 'fazer commit e push com confirmação', 'acompanhar Vercel e migrations do Supabase']),
