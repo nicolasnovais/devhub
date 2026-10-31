@@ -1,5 +1,14 @@
 import type { Settings } from '../shared/types.ts';
 import type { ProjectRegistry } from './projects/registry.ts';
+import type { PtyManager } from './pty/sessions.ts';
+import type { ShellSpec } from './pty/shells.ts';
+
+export type PtyServices = {
+  /** Null when node-pty failed to load; routes answer 503 with `error`. */
+  manager: PtyManager | null;
+  error: string | null;
+  shells: ShellSpec[];
+};
 
 export type OpenTarget = 'vscode' | 'explorer';
 
@@ -10,4 +19,5 @@ export type Services = {
   openExternal: (target: OpenTarget, path: string) => Promise<'ok' | 'not_found'>;
   /** Called after PUT /api/settings stores a change. */
   onSettings: (s: Settings) => void;
+  pty?: PtyServices;
 };

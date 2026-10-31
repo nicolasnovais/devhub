@@ -30,6 +30,8 @@ export const allowedOrigins = (port: number, dev = false): string[] => [
   ...(dev ? ['http://127.0.0.1:5173', 'http://localhost:5173'] : []),
 ];
 export const ALLOWED_ORIGINS = allowedOrigins(7777);
+const isWs = (path: string | null) => path !== null && (path === '/ws' || path.startsWith('/ws/'));
+
 const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 const DENIED = `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>DEVHUB</title>
@@ -77,19 +79,19 @@ export async function buildApp(o: AppOptions): Promise<FastifyInstance> {
     const origin = req.headers.origin;
     // Requests with no Origin header skip this check on purpose: non-browser clients still need the cookie,
     // and SameSite=Strict covers browsers.
-    if ((MUTATING.has(req.method) || path === '/ws') && origin && !o.allowedOrigins.includes(origin)) {
+    if ((MUTATING.has(req.method) || isWs(path)) && origin && !o.allowedOrigins.includes(origin)) {
       return reply.code(403).send({ error: 'forbidden_origin' });
     }
     if (path === null) return reply.code(400).send({ error: 'bad_path' });
     if (req.method === 'GET' && path === '/auth') return;
     if (!safeEqual(req.cookies[COOKIE], o.token)) {
-      if (path.startsWith('/api/') || path === '/ws') {
+      if (path.startsWith('/api/') || isWs(path)) {
         return reply.code(401).send({ error: 'unauthorized' });
       }
       return reply.code(401).type('text/html').send(DENIED);
     }
     // Degraded mode (database failed to open): only the health endpoint answers.
-    if (!o.db && (path === '/ws' || (path.startsWith('/api/') && path !== '/api/health'))) {
+    if (!o.db && (isWs(path) || (path.startsWith('/api/') && path !== '/api/health'))) {
       return reply.code(503).send({ error: 'db_unavailable' });
     }
   });

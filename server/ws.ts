@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import type { WsEvent } from '../shared/types.ts';
 
 export async function registerWs(app: FastifyInstance): Promise<void> {
-  await app.register(websocket);
+  await app.register(websocket, { options: { maxPayload: 64 * 1024 } });
   const { bus } = app.devhub;
   app.get('/ws', { websocket: true }, (socket) => {
     const send = (e: WsEvent) => {

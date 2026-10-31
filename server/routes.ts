@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { Settings, SystemInfo, WindowRow } from '../shared/types.ts';
 import { registerProjectRoutes } from './projects/routes.ts';
+import { registerPtyRoutes } from './pty/routes.ts';
 import * as repo from './repo.ts';
 
 // `additionalProperties: { not: {} }` instead of `false`: Fastify's default Ajv has removeAdditional on,
@@ -115,5 +116,8 @@ export function registerRoutes(app: FastifyInstance): void {
   }));
 
   const services = app.devhub.services;
-  if (services) registerProjectRoutes(app, services);
+  if (services) {
+    registerProjectRoutes(app, services);
+    if (services.pty) registerPtyRoutes(app, services);
+  }
 }
