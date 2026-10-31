@@ -64,7 +64,7 @@ export function createGitReader(o: { run?: GitRun; ttlMs?: number; concurrency?:
   const inflight = new Map<string, Promise<GitInfo>>();
 
   const load = async (path: string): Promise<GitInfo> => {
-    const status = parseStatus(await run(['status', '--porcelain=v2', '--branch'], path));
+    const status = parseStatus(await run(['--no-optional-locks', 'status', '--porcelain=v2', '--branch'], path));
     let lastCommit: number | null = null;
     try {
       const ct = (await run(['log', '-1', '--format=%ct'], path)).trim();

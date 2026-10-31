@@ -32,10 +32,11 @@ describe('createLimiter', () => {
 
 describe('createGitReader', () => {
   it('reads status and last commit, then serves the cache until invalidated', async () => {
-    const run = vi.fn(async (args: string[]) => (args[0] === 'status' ? CLEAN : '1793400000\n'));
+    const run = vi.fn(async (args: string[]) => (args.includes('status') ? CLEAN : '1793400000\n'));
     let t = 0;
     const g = createGitReader({ run, now: () => t });
     expect(await g.read('C:\\P')).toEqual({ branch: 'main', upstream: true, ahead: 0, behind: 0, changed: 0, untracked: 0, lastCommit: 1793400000000 });
+    expect(run.mock.calls[0][0][0]).toBe('--no-optional-locks');
     await g.read('c:\\p');
     expect(run).toHaveBeenCalledTimes(2);
     expect(g.cached('C:\\P')?.branch).toBe('main');
@@ -49,7 +50,7 @@ describe('createGitReader', () => {
 
   it('shares one in-flight read and tolerates repositories without commits', async () => {
     const run = vi.fn(async (args: string[]) => {
-      if (args[0] === 'log') throw new Error('does not have any commits yet');
+      if (args.includes('log')) throw new Error('does not have any commits yet');
       return CLEAN;
     });
     const g = createGitReader({ run });
