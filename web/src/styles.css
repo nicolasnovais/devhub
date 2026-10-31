@@ -284,3 +284,9 @@ h1, h2, h3 { font-family: var(--head); font-weight: 600; }
 .ptable th, .ptable td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; }
 .ptable th { color: var(--mute); font-weight: 500; }
 .ptable a { color: var(--cyan); margin-right: 8px; }
+
+.chip.ka { cursor: pointer; }
+.chip.ka.awake { border-color: rgba(0, 229, 245, 0.5); color: var(--cyan); }
+.chip.ka.bad { border-color: rgba(255, 77, 109, 0.6); color: var(--red); }
+.field { display: flex; flex-direction: column; gap: 6px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.field textarea { background: #000; border: 1px solid var(--line); padding: 6px 8px; color: var(--txt); font: inherit; resize: vertical; }

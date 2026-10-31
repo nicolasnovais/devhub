@@ -4,6 +4,7 @@ import { Icon } from '../apps/icons.tsx';
 import { useNotify } from '../notify/store.ts';
 import { useTelemetry } from '../telemetry/store.ts';
 import { WorkspaceTabs } from '../workspaces/WorkspaceTabs.tsx';
+import { KeepAwakeChip } from './KeepAwakeChip.tsx';
 import { openApp } from './transitions.ts';
 
 const gb = (b: number) => (b / 1024 ** 3).toFixed(1);
@@ -38,6 +39,7 @@ export function Topbar() {
       <div className="chips">
         <div className="chip" title="Uso de CPU">CPU <i className="mini"><i style={{ width: `${live ? data.cpu : 0}%` }} /></i><b>{live ? `${data.cpu}%` : '--'}</b></div>
         <div className="chip" title="Memória em uso">RAM <i className="mini y"><i style={{ width: `${ramPct}%` }} /></i><b>{live ? `${gb(data.ramUsed)}G` : '--'}</b></div>
+        <KeepAwakeChip />
         <button className="chip bell" aria-label={`Notificações (${unread} não lidas)`} onClick={() => openApp('notifications')}>
           <Icon name="bell" size={15} />
           {unread > 0 && <span className="badge">{unread > 99 ? '99+' : unread}</span>}
