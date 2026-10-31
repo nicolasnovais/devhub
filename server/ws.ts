@@ -9,8 +9,10 @@ export async function registerWs(app: FastifyInstance): Promise<void> {
     const send = (e: WsEvent) => {
       if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(e));
     };
-    const last = bus.last('telemetry');
-    if (last) send(last);
+    for (const type of ['telemetry', 'projects', 'pty:list', 'procs', 'keepawake'] as const) {
+      const last = bus.last(type);
+      if (last) send(last);
+    }
     const off = bus.on(send);
     socket.on('close', off);
     socket.on('error', off);

@@ -5,6 +5,7 @@ import type { Health } from '../shared/types.ts';
 import type { Bus } from './bus.ts';
 import type { Db } from './db.ts';
 import { registerRoutes } from './routes.ts';
+import type { Services } from './services.ts';
 import { registerWs } from './ws.ts';
 
 export type AppOptions = {
@@ -18,6 +19,8 @@ export type AppOptions = {
   version: string;
   dataDir: string;
   checkAutostart: () => Promise<boolean>;
+  /** E2 services; absent in E1-only tests. */
+  services?: Services;
 };
 
 export const COOKIE = 'devhub';

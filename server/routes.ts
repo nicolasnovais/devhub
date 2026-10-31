@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import type { Settings, SystemInfo, WindowRow } from '../shared/types.ts';
+import { registerProjectRoutes } from './projects/routes.ts';
 import * as repo from './repo.ts';
 
 // `additionalProperties: { not: {} }` instead of `false`: Fastify's default Ajv has removeAdditional on,
@@ -49,7 +50,11 @@ export function registerRoutes(app: FastifyInstance): void {
   type IdParams = { Params: { id: string } };
 
   app.get('/api/settings', async () => repo.getSettings(db));
-  app.put<{ Body: Partial<Settings> }>('/api/settings', { schema: { body: settingsSchema } }, async (req) => repo.putSettings(db, req.body));
+  app.put<{ Body: Partial<Settings> }>('/api/settings', { schema: { body: settingsSchema } }, async (req) => {
+    const next = repo.putSettings(db, req.body);
+    app.devhub.services?.onSettings(next);
+    return next;
+  });
 
   app.get('/api/workspaces', async () => repo.listWorkspaces(db));
   app.post<{ Body: { name: string } }>(
@@ -66,6 +71,7 @@ export function registerRoutes(app: FastifyInstance): void {
     const r = repo.deleteWorkspace(db, req.params.id);
     if (r === 'not_found') return reply.code(404).send({ error: 'not_found' });
     if (r === 'last') return reply.code(409).send({ error: 'last_workspace' });
+    app.devhub.services?.projects.remerge(); // the cascade dropped the project link
     return reply.code(204).send();
   });
   app.get<IdParams>('/api/workspaces/:id/windows', async (req) => repo.getWindows(db, req.params.id));
@@ -107,4 +113,7 @@ export function registerRoutes(app: FastifyInstance): void {
     dataDir: app.devhub.dataDir,
     autostart: await app.devhub.checkAutostart(),
   }));
+
+  const services = app.devhub.services;
+  if (services) registerProjectRoutes(app, services);
 }

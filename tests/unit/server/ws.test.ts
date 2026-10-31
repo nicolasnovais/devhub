@@ -35,4 +35,18 @@ describe('/ws', () => {
     expect(await pending).toEqual(n);
     ws.terminate();
   });
+
+  it('replays the last E2 events in a fixed order', async () => {
+    bus.emit({ type: 'keepawake', data: { mode: 'auto', active: false, reason: null, procs: 0, error: null } });
+    bus.emit({ type: 'projects', data: { roots: [], projects: [] } });
+    const got: string[] = [];
+    let done!: () => void;
+    const all = new Promise<void>((r) => { done = r; });
+    const ws = await app.injectWS('/ws', { headers: { cookie: `devhub=${TOKEN}` } }, {
+      onInit: (sock) => sock.on('message', (d: Buffer) => { got.push(JSON.parse(String(d)).type); if (got.length === 2) done(); }),
+    });
+    await all;
+    expect(got).toEqual(['projects', 'keepawake']);
+    ws.terminate();
+  });
 });
