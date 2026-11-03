@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react';
 import { AboutApp } from './About.tsx';
+import { FilesApp } from './Files.tsx';
 import type { IconName } from './icons.tsx';
 import { NotificationsApp } from './Notifications.tsx';
 import { makePlaceholder } from './Placeholder.tsx';
@@ -37,7 +38,7 @@ export const APPS: AppDef[] = [
   { id: 'projectPanel', title: 'Projeto', icon: 'info', stage: 'E2', singleton: false, dock: false, size: { w: 0.32, h: 0.9 }, component: ProjectPanelApp },
   { id: 'terminal', title: 'Terminal', icon: 'terminal', stage: 'E2', singleton: true, size: { w: 0.55, h: 0.62 }, component: TerminalApp },
   { id: 'telemetria', title: 'Telemetria', icon: 'pulse', stage: 'E2', singleton: true, size: { w: 0.5, h: 0.78 }, component: TelemetryApp },
-  future('arquivos', 'Arquivos', 'folder', 'E3', ['navegar pelas pastas dos projetos', 'pré-visualizar código, imagens e markdown', 'buscar por nome e por conteúdo']),
+  { id: 'arquivos', title: 'Arquivos', icon: 'folder', stage: 'E3', singleton: true, size: { w: 0.62, h: 0.78 }, component: FilesApp },
   future('git', 'Git & Deploy', 'branch', 'E4', ['mostrar status e diff dos repositórios', 'fazer commit e push com confirmação', 'acompanhar Vercel e migrations do Supabase']),
   future('missoes', 'Missões', 'list', 'E4', ['organizar tarefas em kanban', 'ligar checklists e specs aos projetos']),
   future('perfil', 'Perfil', 'user', 'E5', ['dar XP por commits, deploys e missões', 'mostrar nível, conquistas e chefões']),

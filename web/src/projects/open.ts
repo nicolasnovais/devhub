@@ -20,4 +20,6 @@ export async function openProject(p: Project): Promise<void> {
   wm.snapTo(panel, 'left');
   const term = wm.open('terminal', { singleton: true, props: { cwd: p.path, projectPath: p.path, tabs: [], active: null } });
   wm.snapTo(term, 'right');
+  const files = wm.open('arquivos', { singleton: true, size: { w: 0.62, h: 0.78 }, props: { root: p.path, cwd: p.path, expanded: [p.path], tabs: [], active: null } });
+  wm.minimize(files);
 }

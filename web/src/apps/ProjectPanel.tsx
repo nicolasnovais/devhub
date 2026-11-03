@@ -1,3 +1,4 @@
+import { openFolder } from '../files/open.ts';
 import { api } from '../lib/api.ts';
 import { notify } from '../notify/store.ts';
 import { gitBits, projectPorts, scriptRunning, STACK_LABEL } from '../projects/format.ts';
@@ -99,6 +100,7 @@ export function ProjectPanelApp({ winId }: { winId: string }) {
 
       <div className="acts">
         <button className="btn" onClick={attempt(() => api.openExternal(p.path, 'vscode'), 'Não foi possível abrir o VSCode')}>VSCode</button>
+        <button className="btn ghost" onClick={() => openFolder(p.path, { root: p.path })}>Arquivos</button>
         <button className="btn ghost" onClick={attempt(() => api.openExternal(p.path, 'explorer'), 'Não foi possível abrir a pasta')}>Pasta</button>
         <button className="btn ghost" onClick={() => void newTerminalTab({ cwd: p.path, projectPath: p.path })}>+ Terminal</button>
       </div>

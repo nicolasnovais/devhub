@@ -394,3 +394,6 @@ h1, h2, h3 { font-family: var(--head); font-weight: 600; }
 .bin-card { margin: 32px auto; max-width: 420px; padding: 20px; background: var(--card2, rgba(255, 255, 255, 0.04)); border-left: 3px solid var(--cyan); }
 .bin-card h3 { margin: 0 0 6px; font-family: var(--head); }
 .row-btns { display: flex; gap: 8px; margin-top: 12px; }
+
+.index-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+.index-list li { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center; }

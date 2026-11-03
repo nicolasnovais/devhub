@@ -12,14 +12,19 @@ describe('apps registry', () => {
 
   it('ships Projetos as a real app', () => {
     expect(appById('projetos')!.future).toBeUndefined();
-    expect(appById('arquivos')!.future).toBe(true);
+  });
+
+  it('registers Arquivos as a real E3 app', () => {
+    const a = appById('arquivos')!;
+    expect(a).toMatchObject({ stage: 'E3', singleton: true });
+    expect(a.future).toBeFalsy();
   });
 
   it('renders placeholders that announce their delivery', () => {
-    const files = appById('arquivos')!;
+    const files = appById('git')!;
     const C = files.component;
     render(<C winId="w" />);
-    expect(screen.getByText('Chega na E3')).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Arquivos' })).toBeTruthy();
+    expect(screen.getByText('Chega na E4')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Git & Deploy' })).toBeTruthy();
   });
 });

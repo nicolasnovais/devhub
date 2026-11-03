@@ -4,10 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../web/src/lib/api.ts', () => ({ api: { patchProject: vi.fn(async () => ({})), openExternal: vi.fn(async () => {}), removeExtra: vi.fn(async () => {}), createNotification: vi.fn() } }));
 vi.mock('../../../web/src/terminal/actions.ts', () => ({ runScript: vi.fn(async () => {}), newTerminalTab: vi.fn(async () => {}) }));
+vi.mock('../../../web/src/files/open.ts', () => ({ openFolder: vi.fn() }));
 
 import type { Project } from '../../../shared/types.ts';
 import { ProjectPanelApp } from '../../../web/src/apps/ProjectPanel.tsx';
 import { api } from '../../../web/src/lib/api.ts';
+import { openFolder } from '../../../web/src/files/open.ts';
 import { useProjects } from '../../../web/src/projects/store.ts';
 import { usePty } from '../../../web/src/pty/store.ts';
 import { useTelemetry } from '../../../web/src/telemetry/store.ts';
@@ -31,6 +33,12 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('ProjectPanelApp', () => {
+  it('opens the project in Arquivos', () => {
+    render(<ProjectPanelApp winId={winId} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Arquivos' }));
+    expect(openFolder).toHaveBeenCalledWith(vp.path, { root: vp.path });
+  });
+
   it('shows the overview, git, scripts, ports and README', () => {
     render(<ProjectPanelApp winId={winId} />);
     expect(screen.getByRole('heading', { name: 'varzeapro' })).toBeTruthy();
