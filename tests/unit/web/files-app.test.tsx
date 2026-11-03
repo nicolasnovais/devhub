@@ -25,6 +25,11 @@ vi.mock('../../../web/src/lib/api.ts', async (orig) => {
   },
   };
 });
+vi.mock('../../../web/src/files/editor/Editor.tsx', async () => {
+  const { useDocs } = await import('../../../web/src/files/docs.ts');
+  const { keyOf } = await import('../../../web/src/files/paths.ts');
+  return { default: ({ path }: { path: string }) => <pre data-testid="file-text">{useDocs((s) => s.docs[keyOf(path)]?.text)}</pre> };
+});
 vi.mock('../../../web/src/terminal/actions.ts', () => ({ newTerminalTab: vi.fn(async () => {}) }));
 
 import { FilesApp } from '../../../web/src/apps/Files.tsx';
@@ -66,7 +71,7 @@ describe('FilesApp', () => {
     await settle();
     expect(filesProps(useWm.getState().wins[win]).active).toBe('C:\\R\\src\\a.ts');
     expect(within(screen.getByTestId('files-tabs')).getByText('a.ts')).toBeTruthy();
-    expect(screen.getByTestId('file-text').textContent).toBe('hello');
+    expect((await screen.findByTestId('file-text')).textContent).toBe('hello');
   });
 
   it('renames with F2 and trashes with Del', async () => {

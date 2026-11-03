@@ -344,3 +344,20 @@ h1, h2, h3 { font-family: var(--head); font-weight: 600; }
 .file-pre { flex: 1; margin: 0; padding: 12px; overflow: auto; font: 13px/1.5 var(--mono); white-space: pre; }
 .files-status { display: flex; gap: 16px; padding: 4px 12px; font-size: 12px; color: var(--mute); border-top: 1px solid var(--line); white-space: nowrap; overflow: hidden; }
 .files-status .grow { flex: 1; }
+
+.file-tab { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.cm-host { flex: 1; min-height: 0; }
+.cm-host .cm-editor { height: 100%; }
+.cm-host .cm-editor.cm-focused { outline: none; }
+.band { display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-bottom: 1px solid var(--line); }
+.band span { flex: 1; }
+.band.warn { background: rgba(252, 238, 10, 0.08); border-left: 3px solid var(--y); }
+.band.bad { background: rgba(201, 24, 74, 0.14); border-left: 3px solid var(--red); }
+.band.info { background: rgba(0, 229, 245, 0.06); border-left: 3px solid var(--cyan); }
+.diff { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; background: #050205; }
+.diff-head { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: center; padding: 6px 12px; font: 600 12px var(--head); color: var(--sub); border-bottom: 1px solid var(--line); }
+.diff-body { flex: 1; overflow: auto; }
+.diff-body .cm-mergeView { height: 100%; }
+.diff-body .cm-changedLine { background: rgba(252, 238, 10, 0.07) !important; }
+.diff-body .cm-changedText { background: rgba(252, 238, 10, 0.3) !important; }
+.diff-body .cm-deletedChunk { background: rgba(201, 24, 74, 0.18) !important; }
