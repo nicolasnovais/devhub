@@ -28,6 +28,23 @@ describe('previews', () => {
     expect(openFile).toHaveBeenCalledWith('C:\\R\\docs\\guide.md');
   });
 
+  it('tolerates malformed percent escapes in images and links', () => {
+    const html = renderMarkdown('![x](img/100%.png)', 'C:\\R\\docs');
+    expect(html).toContain(`src="/api/files/raw?path=${encodeURIComponent('C:\\R\\docs\\img\\100%.png')}"`);
+    render(<MarkdownView path={'C:\\R\\README.md'} text="[a](50%.md)" />);
+    fireEvent.click(screen.getByText('a'));
+    expect(openFile).toHaveBeenCalledWith('C:\\R\\50%.md');
+  });
+
+  it('opens protocol-relative links in a new tab and keeps #anchors inside', () => {
+    expect(renderMarkdown('[x](//evil.example/a)', 'C:\\R')).toMatch(/target="_blank"/);
+    expect(renderMarkdown('[x](//evil.example/a)', 'C:\\R')).toMatch(/rel="noopener noreferrer"/);
+    render(<MarkdownView path={'C:\\R\\README.md'} text={'[go](#sec)\n\n## Sec {#sec}'} />);
+    const ev = new MouseEvent('click', { bubbles: true, cancelable: true });
+    screen.getByText('go').dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(true);
+  });
+
   it('shows a JSON tree with counts, collapsible nodes and an error for invalid JSON', () => {
     render(<JsonTree text={'{"name":"devhub","deps":{"a":1,"b":2},"list":[1,2,3]}'} />);
     expect(screen.getByText('"devhub"')).toBeTruthy();
