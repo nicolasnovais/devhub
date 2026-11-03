@@ -1,4 +1,5 @@
 import type { WsEvent } from '../../../shared/types.ts';
+import { setFilesSender, useFiles } from '../files/store.ts';
 import { useNotify } from '../notify/store.ts';
 import { useProjects } from '../projects/store.ts';
 import { usePty } from '../pty/store.ts';
@@ -15,6 +16,13 @@ export function handleEvent(e: WsEvent): void {
       break;
     case 'projects':
       useProjects.getState().set(e.data);
+      if (useFiles.getState().info) void useFiles.getState().load().catch(() => {});
+      break;
+    case 'files:changed':
+      useFiles.getState().changed(e.data);
+      break;
+    case 'files:index':
+      useFiles.getState().setIndex(e.data);
       break;
     case 'pty:list':
       usePty.setState({ sessions: e.data });
@@ -29,6 +37,13 @@ export function handleEvent(e: WsEvent): void {
 }
 
 export function startLive(): () => void {
-  const conn = connectWs(handleEvent, (status) => useTelemetry.setState((s) => ({ status, everOpen: s.everOpen || status === 'open' })));
-  return () => conn.close();
+  const conn = connectWs(handleEvent, (status) => {
+    useTelemetry.setState((s) => ({ status, everOpen: s.everOpen || status === 'open' }));
+    if (status === 'open') useFiles.getState().resend();
+  });
+  setFilesSender((m) => conn.send(m));
+  return () => {
+    setFilesSender(null);
+    conn.close();
+  };
 }

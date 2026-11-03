@@ -12,6 +12,9 @@ class FakeWs {
     this.url = url;
     FakeWs.instances.push(this);
   }
+  readyState = 0;
+  sent: string[] = [];
+  send(d: string) { this.sent.push(d); }
   close() { this.onclose?.(); }
 }
 
@@ -44,6 +47,18 @@ describe('connectWs', () => {
     conn.close();
     vi.advanceTimersByTime(60_000);
     expect(FakeWs.instances).toHaveLength(2);
+  });
+
+  it('sends client messages only while open', () => {
+    vi.stubGlobal('WebSocket', FakeWs);
+    const conn = connectWs(() => {}, () => {}, 'ws://x/ws');
+    const sock = FakeWs.instances.at(-1)!;
+    expect(conn.send({ type: 'files:watching', dirs: [], files: [] })).toBe(false);
+    sock.readyState = 1;
+    sock.onopen?.();
+    expect(conn.send({ type: 'files:watching', dirs: ['C:\\R'], files: [] })).toBe(true);
+    expect(sock.sent).toEqual([JSON.stringify({ type: 'files:watching', dirs: ['C:\\R'], files: [] })]);
+    conn.close();
   });
 
   it('ignores late events from a socket after close()', () => {
