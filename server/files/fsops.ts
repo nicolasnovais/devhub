@@ -111,19 +111,22 @@ export async function writeText(
   if (current && (current.mtime !== base.mtime || current.size !== base.size)) return { ok: false, current };
   await mkdir(dirname(path), { recursive: true });
   const tmp = join(dirname(path), `.${basename(path)}.devhub-${randomBytes(4).toString('hex')}.tmp`);
-  await writeFile(tmp, encodeText(content, eol, bom));
-  const retries = o.retries ?? 3;
-  for (let i = 0; ; i++) {
-    try {
-      await rename(tmp, path);
-      break;
-    } catch (err) {
-      if (i >= retries || !BUSY.has((err as { code?: string }).code ?? '')) {
-        await unlink(tmp).catch(() => {});
-        throw err;
+  // The window between the stat check above and the rename is accepted for a local tool.
+  try {
+    await writeFile(tmp, encodeText(content, eol, bom));
+    const retries = o.retries ?? 3;
+    for (let i = 0; ; i++) {
+      try {
+        await rename(tmp, path);
+        break;
+      } catch (err) {
+        if (i >= retries || !BUSY.has((err as { code?: string }).code ?? '')) throw err;
+        await sleep(o.retryMs ?? 300);
       }
-      await sleep(o.retryMs ?? 300);
     }
+  } catch (err) {
+    await unlink(tmp).catch(() => {});
+    throw err;
   }
   return { ok: true, stat: toStat(await stat(path)) };
 }

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -78,6 +78,13 @@ describe('writeText', () => {
     const r = await writeText(p, 'mine', base, 'lf', false);
     expect(r).toEqual({ ok: false, current: stat(p) });
     expect(readFileSync(p, 'utf8')).toBe('changed by someone else');
+  });
+
+  it('removes the temp file when the save fails', async () => {
+    const p = join(dir, 'target');
+    mkdirSync(p); // renaming a file over a folder fails
+    await expect(writeText(p, 'x', stat(p), 'lf', false, { retries: 0 })).rejects.toThrow();
+    expect(readdirSync(dir)).toEqual(['target']);
   });
 
   it('recreates a file deleted on disk', async () => {
