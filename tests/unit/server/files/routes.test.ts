@@ -144,4 +144,28 @@ describe('/api/files', () => {
     expect((await call('DELETE', '/api/files/drafts', { path: p })).statusCode).toBe(204);
     expect((await call('GET', `/api/files/drafts?path=${q(p)}`)).statusCode).toBe(404);
   });
+
+  it('keeps drafts and recents of files inside a folder through rename, move and trash', async () => {
+    const draft = (p: string) => call('PUT', '/api/files/drafts', { path: p, content: 'd', baseMtime: 1, baseSize: 1 });
+    mkdirSync(join(root, 'dir', 'sub'), { recursive: true });
+    mkdirSync(join(root, 'dest'));
+    writeFileSync(join(root, 'dir', 'sub', 'a.ts'), 'a');
+    await draft(join(root, 'dir', 'sub', 'a.ts'));
+    await call('GET', `/api/files/read?path=${q(join(root, 'dir', 'sub', 'a.ts'))}`);
+    await call('POST', '/api/files/rename', { path: join(root, 'dir'), name: 'dir2' });
+    expect((await call('GET', `/api/files/drafts?path=${q(join(root, 'dir2', 'sub', 'a.ts'))}`)).statusCode).toBe(200);
+    expect((await call('GET', '/api/files/recent')).json()[0].path.toLowerCase()).toBe(join(root, 'dir2', 'sub', 'a.ts').toLowerCase());
+    await call('POST', '/api/files/move', { paths: [join(root, 'dir2')], dest: join(root, 'dest') });
+    expect((await call('GET', `/api/files/drafts?path=${q(join(root, 'dest', 'dir2', 'sub', 'a.ts'))}`)).statusCode).toBe(200);
+    await call('POST', '/api/files/trash', { paths: [join(root, 'dest', 'dir2')] });
+    expect((await call('GET', '/api/files/drafts')).json()).toEqual([]);
+    expect((await call('GET', '/api/files/recent')).json()).toEqual([]);
+  });
+
+  it('refuses renaming to .git and raw of a folder or a missing file', async () => {
+    expect((await call('POST', '/api/files/rename', { path: join(root, 'src'), name: '.GIT' })).statusCode).toBe(400);
+    expect((await call('GET', `/api/files/raw?path=${q(join(root, 'src.png'))}`)).statusCode).toBe(404);
+    mkdirSync(join(root, 'folder.png'));
+    expect((await call('GET', `/api/files/raw?path=${q(join(root, 'folder.png'))}`)).statusCode).toBe(415);
+  });
 });

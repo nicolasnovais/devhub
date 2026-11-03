@@ -76,7 +76,13 @@ export function registerFileRoutes(app: FastifyInstance, s: Services): void {
     if (!g.ok) return fail(reply, g);
     const type = RAW_TYPES[extname(g.path).toLowerCase()];
     if (!type) return reply.code(415).send({ error: 'unsupported_type' });
-    const st = await stat(g.path);
+    let st;
+    try {
+      st = await stat(g.path);
+    } catch {
+      return reply.code(404).send({ error: 'not_found' });
+    }
+    if (!st.isFile()) return reply.code(415).send({ error: 'unsupported_type' });
     if (st.size > LIMITS.raw) return reply.code(413).send({ error: 'too_big', message: 'Arquivo com mais de 20 MB' });
     reply.header('x-content-type-options', 'nosniff').header('content-disposition', 'inline').header('cache-control', 'no-store');
     if (type !== 'application/pdf') reply.header('content-security-policy', 'sandbox');
@@ -86,7 +92,7 @@ export function registerFileRoutes(app: FastifyInstance, s: Services): void {
   app.put<{ Body: { path: string; content: string; baseMtime: number; baseSize: number; eol: 'lf' | 'crlf'; bom: boolean } }>(
     '/api/files/write',
     {
-      bodyLimit: 6 * MB,
+      bodyLimit: 12 * MB,
       schema: {
         body: body(['path', 'content', 'baseMtime', 'baseSize', 'eol', 'bom'], {
           path: pathSchema, content: { type: 'string', maxLength: 5 * MB }, baseMtime: { type: 'integer', minimum: 0 }, baseSize: { type: 'integer', minimum: 0 }, eol: { enum: ['lf', 'crlf'] }, bom: { type: 'boolean' },
@@ -131,14 +137,15 @@ export function registerFileRoutes(app: FastifyInstance, s: Services): void {
     '/api/files/rename',
     { schema: { body: body(['path', 'name'], { path: pathSchema, name: { type: 'string', minLength: 1, maxLength: 255 } }) } },
     async (req, reply) => {
-      if (!validName(req.body.name)) return reply.code(400).send(guardReply('bad_name').body);
+      if (!validName(req.body.name) || req.body.name.toLowerCase() === '.git') return reply.code(400).send(guardReply('bad_name').body);
       const g = await guardExisting(req.body.path, allowed());
       if (!g.ok) return fail(reply, g);
       if (isProtected(g.path, g.root)) return reply.code(403).send(PROTECTED);
       try {
         const r = await renameEntry(g.path, req.body.name);
         if (r === 'exists') return reply.code(409).send({ error: 'exists', message: 'Já existe um item com esse nome' });
-        repo.moveDraft(db, g.path, r);
+        repo.moveDraftTree(db, g.path, r);
+        repo.moveRecentTree(db, g.path, r);
         return { path: r };
       } catch (err) {
         return reply.code(400).send({ error: 'rename_failed', message: fsError(err) });
@@ -175,7 +182,10 @@ export function registerFileRoutes(app: FastifyInstance, s: Services): void {
         if (!d.ok) return fail(reply, d);
         const src = await sources(req.body.paths, op === 'move');
         const r = op === 'move' ? await moveEntries(src.ok, d.path) : await copyEntries(src.ok, d.path);
-        if (op === 'move') for (const x of r.done) if (x.to) repo.moveDraft(db, x.from, x.to);
+        if (op === 'move') for (const x of r.done) if (x.to) {
+          repo.moveDraftTree(db, x.from, x.to);
+          repo.moveRecentTree(db, x.from, x.to);
+        }
         return { done: r.done, failed: [...src.failed, ...r.failed] };
       },
     );
@@ -194,8 +204,8 @@ export function registerFileRoutes(app: FastifyInstance, s: Services): void {
       if (r.error) out.failed.push({ path: r.path, error: r.error });
       else {
         out.done.push({ from: r.path, to: null });
-        repo.deleteDraft(db, r.path);
-        repo.forgetRecent(db, r.path);
+        repo.deleteDraftTree(db, r.path);
+        repo.forgetRecentTree(db, r.path);
       }
     }
     return out;
@@ -282,7 +292,7 @@ export function registerFileRoutes(app: FastifyInstance, s: Services): void {
   app.put<{ Body: { path: string; content: string; baseMtime: number; baseSize: number } }>(
     '/api/files/drafts',
     {
-      bodyLimit: 6 * MB,
+      bodyLimit: 12 * MB,
       schema: { body: body(['path', 'content', 'baseMtime', 'baseSize'], { path: pathSchema, content: { type: 'string', maxLength: 5 * MB }, baseMtime: { type: 'integer', minimum: 0 }, baseSize: { type: 'integer', minimum: 0 } }) },
     },
     async (req, reply) => {

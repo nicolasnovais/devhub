@@ -37,3 +37,28 @@ describe('drafts', () => {
     expect(repo.putDraft(db, { path: 'C:\\d3', content: 'new', baseMtime: 0, baseSize: 0 })).toBe('ok');
   });
 });
+
+describe('folder bookkeeping', () => {
+  const put = (db: ReturnType<typeof openDb>, path: string) => repo.putDraft(db, { path, content: 'x', baseMtime: 1, baseSize: 1 });
+  it('moves drafts and recents inside a folder, keeping casing of the rest', () => {
+    const db = openDb(':memory:');
+    put(db, 'C:\\Code\\Dir\\Sub\\A.ts');
+    put(db, 'C:\\Code\\Dir2\\b.ts');
+    repo.touchRecent(db, 'C:\\Code\\Dir\\Sub\\A.ts', 1);
+    repo.moveDraftTree(db, 'c:\\code\\dir', 'C:\\Code\\New');
+    repo.moveRecentTree(db, 'c:\\code\\dir', 'C:\\Code\\New');
+    expect(repo.getDraft(db, 'C:\\Code\\New\\Sub\\A.ts')?.path).toBe('C:\\Code\\New\\Sub\\A.ts');
+    expect(repo.getDraft(db, 'C:\\Code\\Dir2\\b.ts')).not.toBeNull();
+    expect(repo.listRecent(db)[0].path).toBe('C:\\Code\\New\\Sub\\A.ts');
+  });
+  it('deletes drafts and recents inside a folder only', () => {
+    const db = openDb(':memory:');
+    put(db, 'C:\\Code\\Dir\\a.ts');
+    put(db, 'C:\\Code\\Dir2\\b.ts');
+    repo.touchRecent(db, 'C:\\Code\\Dir\\a.ts', 1);
+    repo.deleteDraftTree(db, 'C:\\Code\\Dir');
+    repo.forgetRecentTree(db, 'C:\\Code\\Dir');
+    expect(repo.listDrafts(db).map((d) => d.path)).toEqual(['C:\\Code\\Dir2\\b.ts']);
+    expect(repo.listRecent(db)).toEqual([]);
+  });
+});

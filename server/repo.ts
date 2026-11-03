@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { DEFAULT_SETTINGS, type DraftMeta, type Disk, type FileDraft, type Notification, type NotificationKind, type RecentFile, type Sample, type Settings, type WindowRow, type Workspace } from '../shared/types.ts';
 import type { Db } from './db.ts';
+import { sep } from 'node:path';
 import { pathKey } from './paths.ts';
 
 export function getSettings(db: Db): Settings {
@@ -175,4 +176,43 @@ export function deleteDraft(db: Db, path: string): void {
 
 export function moveDraft(db: Db, from: string, to: string): void {
   db.prepare('UPDATE OR REPLACE file_drafts SET key = ?, path = ? WHERE key = ?').run(pathKey(to), to, pathKey(from));
+}
+
+type TreeTable = 'file_drafts' | 'recent_files';
+
+/** Rows whose key is `from` or lies inside it. */
+function treeRows(db: Db, table: TreeTable, from: string): { key: string; path: string }[] {
+  const fk = pathKey(from);
+  const prefix = fk.endsWith(sep) ? fk : fk + sep;
+  const rows = db.prepare(`SELECT key, path FROM ${table}`).all() as { key: string; path: string }[];
+  return rows.filter((r) => r.key === fk || r.key.startsWith(prefix));
+}
+
+function moveTree(db: Db, table: TreeTable, from: string, to: string): void {
+  const fkLen = pathKey(from).length;
+  const tk = pathKey(to);
+  const upd = db.prepare(`UPDATE OR REPLACE ${table} SET key = ?, path = ? WHERE key = ?`);
+  for (const r of treeRows(db, table, from)) upd.run(tk + r.key.slice(fkLen), to + r.path.slice(fkLen), r.key);
+}
+
+function deleteTree(db: Db, table: TreeTable, path: string): void {
+  const del = db.prepare(`DELETE FROM ${table} WHERE key = ?`);
+  for (const r of treeRows(db, table, path)) del.run(r.key);
+}
+
+/** Like moveDraft, but also moves the drafts of everything inside a renamed or moved folder. */
+export function moveDraftTree(db: Db, from: string, to: string): void {
+  moveTree(db, 'file_drafts', from, to);
+}
+
+export function deleteDraftTree(db: Db, path: string): void {
+  deleteTree(db, 'file_drafts', path);
+}
+
+export function moveRecentTree(db: Db, from: string, to: string): void {
+  moveTree(db, 'recent_files', from, to);
+}
+
+export function forgetRecentTree(db: Db, path: string): void {
+  deleteTree(db, 'recent_files', path);
 }
