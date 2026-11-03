@@ -1,4 +1,5 @@
 import { CommandPalette } from '../actions/CommandPalette.tsx';
+import { useFileActions } from '../files/actions.ts';
 import { Toasts } from '../notify/Toasts.tsx';
 import { useProjectActions } from '../projects/actions.ts';
 import { Desktop } from '../wm/Desktop.tsx';
@@ -12,6 +13,7 @@ export function Shell() {
   useShortcuts();
   useCoreActions();
   useProjectActions();
+  useFileActions();
   return (
     <div className="shell">
       <Topbar />
