@@ -11,18 +11,20 @@ export function vscodeExe(env: Record<string, string | undefined> = process.env,
   return candidates.find((p) => exists(p)) ?? null;
 }
 
-export type Launch = (file: string, args: string[]) => void;
+export type Launch = (file: string, args: string[], o?: { verbatim?: boolean }) => void;
 
-export const launchDetached: Launch = (file, args) => {
-  const child = spawn(file, args, { detached: true, stdio: 'ignore' });
+export const launchDetached: Launch = (file, args, o) => {
+  const child = spawn(file, args, { detached: true, stdio: 'ignore', windowsVerbatimArguments: o?.verbatim ?? false });
   child.on('error', () => {});
   child.unref();
 };
 
 export function createOpener(launch: Launch = launchDetached, findCode: () => string | null = vscodeExe) {
-  return async (target: OpenTarget, path: string): Promise<'ok' | 'not_found'> => {
+  return async (target: OpenTarget, path: string, o: { select?: boolean } = {}): Promise<'ok' | 'not_found'> => {
     if (target === 'explorer') {
-      launch('explorer.exe', [path]);
+      // Windows paths cannot contain a double quote, so wrapping the validated path in quotes is safe.
+      if (o.select) launch('explorer.exe', [`/select,"${path}"`], { verbatim: true });
+      else launch('explorer.exe', [path]);
       return 'ok';
     }
     const exe = findCode();

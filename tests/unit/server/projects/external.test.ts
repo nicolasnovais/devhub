@@ -19,4 +19,10 @@ describe('createOpener', () => {
     expect(launch.mock.calls).toEqual([['explorer.exe', ['C:\\P & calc']], ['C:\\Code.exe', ['C:\\P']]]);
     expect(await createOpener(launch, () => null)('vscode', 'C:\\P')).toBe('not_found');
   });
+  it('opens Explorer with the item selected when asked', async () => {
+    const launch = vi.fn();
+    const open = createOpener(launch, () => null);
+    expect(await open('explorer', 'C:\\Code\\app\\a.ts', { select: true })).toBe('ok');
+    expect(launch).toHaveBeenCalledWith('explorer.exe', ['/select,"C:\\Code\\app\\a.ts"'], { verbatim: true });
+  });
 });
