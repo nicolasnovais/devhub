@@ -67,6 +67,20 @@ export const useDocs = create<DocsStore>((set, get) => {
     clearTimeout(timers.get(keyOf(path)));
     timers.delete(keyOf(path));
   };
+  const scheduleDraft = (path: string) => {
+    cancelDraft(path);
+    timers.set(keyOf(path), setTimeout(() => {
+      timers.delete(keyOf(path));
+      const cur = get().docs[keyOf(path)];
+      if (!cur?.dirty) return;
+      api.putDraft({ path: cur.path, content: cur.text, baseMtime: cur.base.mtime, baseSize: cur.base.size }).catch((err: unknown) => {
+        if (err instanceof ApiError && err.status === 409 && !warnedFull.has(keyOf(path))) {
+          warnedFull.add(keyOf(path));
+          void notify('warn', 'Rascunho não guardado', 'Limite de 20 rascunhos atingido. Salve ou descarte outros arquivos.');
+        }
+      });
+    }, DRAFT_DELAY_MS));
+  };
 
   return {
     docs: {},
@@ -80,8 +94,11 @@ export const useDocs = create<DocsStore>((set, get) => {
         let draft = null;
         try {
           draft = await api.getDraft(path);
-        } catch {
-          draft = null;
+        } catch (e) {
+          if (!(e instanceof ApiError && e.status === 404)) {
+            patch(path, { state: 'error', error: 'Não foi possível verificar o rascunho deste arquivo. Feche e abra de novo.' });
+            return;
+          }
         }
         const doc = fromText(get().docs[keyOf(path)] ?? blank(path), t);
         if (draft && !t.readOnly) {
@@ -112,17 +129,7 @@ export const useDocs = create<DocsStore>((set, get) => {
         void api.deleteDraft(path).catch(() => {});
         return;
       }
-      timers.set(keyOf(path), setTimeout(() => {
-        timers.delete(keyOf(path));
-        const cur = get().docs[keyOf(path)];
-        if (!cur?.dirty) return;
-        api.putDraft({ path: cur.path, content: cur.text, baseMtime: cur.base.mtime, baseSize: cur.base.size }).catch((err: unknown) => {
-          if (err instanceof ApiError && err.status === 409 && !warnedFull.has(keyOf(path))) {
-            warnedFull.add(keyOf(path));
-            void notify('warn', 'Rascunho não guardado', 'Limite de 20 rascunhos atingido. Salve ou descarte outros arquivos.');
-          }
-        });
-      }, DRAFT_DELAY_MS));
+      scheduleDraft(path);
     },
 
     async save(path) {
@@ -136,10 +143,16 @@ export const useDocs = create<DocsStore>((set, get) => {
         return true;
       } catch (e) {
         if (e instanceof ApiError && e.status === 409) {
-          const cur = await api.readFile(d.path).catch(() => null);
-          patch(path, { disk: 'changed', diskText: cur?.content ?? null });
+          let gone = false;
+          const cur = await api.readFile(d.path).catch((re: unknown) => {
+            gone = re instanceof ApiError && re.status === 404;
+            return null;
+          });
+          patch(path, { disk: gone ? 'deleted' : 'changed', diskText: cur?.content ?? null });
+          if (get().docs[keyOf(path)]?.dirty) scheduleDraft(path);
           await notify('warn', 'O arquivo mudou no disco', `${baseName(d.path)} foi alterado por outro programa. Escolha o que fazer na faixa do editor.`);
         } else {
+          if (get().docs[keyOf(path)]?.dirty) scheduleDraft(path);
           await notify('error', `Não foi possível salvar ${baseName(d.path)}`, errText(e));
         }
         return false;
@@ -159,11 +172,11 @@ export const useDocs = create<DocsStore>((set, get) => {
           const d = s.docs[k];
           return d ? { docs: { ...s.docs, [k]: fromText(d, t) } } : s;
         });
+        await api.deleteDraft(path).catch(() => {});
       } catch (e) {
         if (e instanceof ApiError && e.status === 404) patch(path, { disk: 'deleted' });
         else patch(path, { state: 'error', error: errText(e) });
       }
-      await api.deleteDraft(path).catch(() => {});
     },
 
     async keepMine(path) {
@@ -199,6 +212,7 @@ export const useDocs = create<DocsStore>((set, get) => {
     },
 
     retarget(from, to) {
+      const moved: string[] = [];
       set((s) => {
         const docs: Record<string, Doc> = {};
         for (const [k, d] of Object.entries(s.docs)) {
@@ -208,14 +222,15 @@ export const useDocs = create<DocsStore>((set, get) => {
           }
           const path = `${to}${d.path.slice(from.replace(/[\\/]+$/, '').length)}`;
           docs[keyOf(path)] = { ...d, path };
-          const t = timers.get(k);
-          if (t) {
+          if (timers.has(k)) {
+            clearTimeout(timers.get(k));
             timers.delete(k);
-            timers.set(keyOf(path), t);
+            moved.push(path);
           }
         }
         return { docs };
       });
+      for (const p of moved) scheduleDraft(p);
     },
 
     reveal(path, pos) {

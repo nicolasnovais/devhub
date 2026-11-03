@@ -103,6 +103,50 @@ describe('useDocs', () => {
     expect(docOf('C:\\R\\src\\b.ts')).toBeUndefined();
   });
 
+  it('reschedules the draft when a save fails (409 and generic)', async () => {
+    for (const err of [new ApiError(409, 'conflict'), new ApiError(500, 'boom')]) {
+      useDocs.setState({ docs: {} });
+      vi.clearAllMocks();
+      await useDocs.getState().open(P);
+      useDocs.getState().edit(P, 'keep me');
+      vi.mocked(api.writeFile).mockRejectedValueOnce(err);
+      expect(await useDocs.getState().save(P)).toBe(false);
+      vi.advanceTimersByTime(DRAFT_DELAY_MS);
+      expect(api.putDraft).toHaveBeenCalledWith({ path: P, content: 'keep me', baseMtime: 10, baseSize: 4 });
+    }
+  });
+
+  it('keeps the pending draft alive across a retarget, under the new path', async () => {
+    await useDocs.getState().open('C:\\R\\src\\b.ts');
+    useDocs.getState().edit('C:\\R\\src\\b.ts', 'dirty');
+    useDocs.getState().retarget('C:\\R\\src', 'C:\\R\\lib');
+    vi.advanceTimersByTime(DRAFT_DELAY_MS);
+    expect(api.putDraft).toHaveBeenCalledTimes(1);
+    expect(api.putDraft).toHaveBeenCalledWith({ path: 'C:\\R\\lib\\b.ts', content: 'dirty', baseMtime: 10, baseSize: 4 });
+  });
+
+  it('errors the doc when the draft lookup fails with anything but 404', async () => {
+    vi.mocked(api.getDraft).mockRejectedValueOnce(new ApiError(500, 'boom'));
+    await useDocs.getState().open(P);
+    expect(docOf(P)).toMatchObject({ state: 'error', error: 'Não foi possível verificar o rascunho deste arquivo. Feche e abra de novo.' });
+  });
+
+  it('does not delete the draft when reload cannot read the file', async () => {
+    await useDocs.getState().open(P);
+    vi.mocked(api.readFile).mockRejectedValueOnce(new ApiError(500, 'boom'));
+    await useDocs.getState().reload(P);
+    expect(api.deleteDraft).not.toHaveBeenCalled();
+  });
+
+  it('marks the doc deleted when a 409 re-read finds the file gone', async () => {
+    await useDocs.getState().open(P);
+    useDocs.getState().edit(P, 'x');
+    vi.mocked(api.writeFile).mockRejectedValueOnce(new ApiError(409, 'conflict'));
+    vi.mocked(api.readFile).mockRejectedValueOnce(new ApiError(404, 'not_found'));
+    expect(await useDocs.getState().save(P)).toBe(false);
+    expect(docOf(P)).toMatchObject({ disk: 'deleted', diskText: null, dirty: true });
+  });
+
   it('discard reloads from disk and deletes the draft', async () => {
     await useDocs.getState().open(P);
     useDocs.getState().edit(P, 'zzz');
