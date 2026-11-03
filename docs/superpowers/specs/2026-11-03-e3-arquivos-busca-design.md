@@ -362,3 +362,23 @@ Atualização de `docs/checklist-manual.md` com:
 - A revisão do branch inteiro está limpa.
 - O usuário roda o checklist manual da E3 e aprova.
 - README atualizado com os apps Arquivos e Busca, os atalhos do editor e as configurações novas.
+
+## 12. Ajustes feitos ao escrever o plano (2026-11-03)
+
+Estes ajustes valem sobre as seções anteriores quando houver conflito.
+
+1. **Lixeira (3.1, 8.4, 9):** em vez de uma consulta no `ps-host`, cada pedido de Lixeira roda um PowerShell próprio com `-EncodedCommand` e chama `SHFileOperation` com `FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT`. Os caminhos já validados chegam pela variável de ambiente `DEVHUB_TRASH`, um por linha. Motivos: as consultas do `ps-host` são fixas e sem parâmetros, e a API do `Microsoft.VisualBasic` pode abrir diálogos de erro num processo oculto. O `ps-host` da E2 fica intocado. Cada lote leva cerca de 1,5 s (spike de 2026-11-03). Se o PowerShell não roda, a rota responde 503.
+2. **Atualização do índice (4.2, 4.3):** depois de um lote, o índice da raiz é refeito com `rg --files` 1 s depois (2 s depois de um lote `full`). Isso mantém o `.gitignore` sempre certo. A reconstrução é pulada quando todo caminho do lote já está no índice e ainda existe (edições) ou quando todos estão dentro de `node_modules` ou `.git`.
+3. **Filtro de `files:changed` (3.5, 4.3):** o servidor filtra todo evento pelo que cada conexão tem aberto, não só os caminhos ignorados. Um evento `full` vai sempre. O limite da mensagem `files:watching` cai para 300 caminhos no total, para caber no frame de 64 KB do WebSocket. A lista só serve para comparar com os caminhos dos eventos e nunca toca o disco, então é comparada como texto normalizado (`pathKey`), sem passar pelo guard.
+4. **Linhas da busca (6.2):** o `rg` roda sem `--max-columns`. O servidor corta a linha em 300 caracteres e converte os offsets de bytes (UTF-8) do `rg` para posições de texto.
+5. **Tabelas (3.3):** `recent_files` e `file_drafts` ganham a coluna `key` (caminho normalizado, chave primária). `path` guarda o caminho com as maiúsculas originais.
+6. **Arquivos grandes (5.2):** acima de 5 MB, `read` devolve só o primeiro 1 MB (cortado na última quebra de linha), com `readOnly` e o motivo na faixa.
+7. **Modo degradado (9):** continua a regra da E1. Sem banco, só `/api/health` responde, então Arquivos e Busca ficam indisponíveis.
+8. **Buscas simultâneas (8.4):** no máximo 2 no servidor inteiro. A terceira cancela a mais antiga.
+9. **Resultado de operações múltiplas (3.4):** `{ done: [{ from, to }], failed: [{ path, error }] }`. `to` é o novo caminho em mover e copiar e `null` na Lixeira.
+10. **Status git na árvore (3.1):** `git status --porcelain=v1 -z --ignored` com cache de 3 s por repositório. As entradas `!!` marcam os itens ignorados.
+11. **Dependências (3.2):** entram também `@codemirror/autocomplete` (fechar parênteses) e `@lezer/highlight` (cores do tema).
+12. **Rascunhos (3.4):** `GET /api/files/drafts` lista sem o conteúdo. `GET /api/files/drafts?path=` devolve um rascunho com o conteúdo.
+13. **Explorer (5.5):** "abrir no Explorer" com um arquivo usa `explorer.exe /select,"<caminho>"` com `windowsVerbatimArguments`.
+14. **PDF cru (8.3):** o PDF sai sem `Content-Security-Policy: sandbox`, porque o Chrome não abre o visualizador de PDF num documento sandboxed. Ele mantém o tipo fixo, `nosniff` e `inline`. As imagens (inclusive SVG) continuam com `sandbox`.
+15. **Raiz que some (4.3, 9):** `missing` em `/api/files/roots` reflete a existência da pasta no último `sync` (quando projetos ou Configurações mudam). Enquanto isso, o watcher caído tenta voltar a cada 30 s e, ao voltar, manda um lote `full`.

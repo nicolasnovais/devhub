@@ -91,6 +91,46 @@ export type Project = {
 export type RootStatus = { path: string; ok: boolean };
 export type ProjectsState = { roots: RootStatus[]; projects: Project[] };
 
+export type FileRootKind = 'project' | 'root' | 'extra';
+/** A folder the explorer and search may reach. `indexed` is false when another root already covers it. */
+export type FileRoot = { path: string; name: string; kind: FileRootKind; missing: boolean; indexed: boolean };
+export type GitMark = 'M' | 'U' | 'A' | 'D';
+export type FileEntry = {
+  name: string;
+  path: string;
+  dir: boolean;
+  size: number;
+  mtime: number;
+  hidden: boolean;
+  /** Ignored by git (or node_modules / .git). Shown dimmed. */
+  ignored: boolean;
+  git: GitMark | null;
+  /** Folder with a changed file somewhere inside. */
+  dirty: boolean;
+};
+export type Eol = 'lf' | 'crlf';
+export type FileStat = { mtime: number; size: number };
+/** `content` always uses \n. The server converts back to `eol` on save. */
+export type FileText = { path: string; content: string; mtime: number; size: number; bom: boolean; eol: Eol; readOnly: boolean; reason: string | null };
+export type BatchResult = { done: { from: string; to: string | null }[]; failed: { path: string; error: string }[] };
+export type NameHit = { path: string; root: string; rel: string; name: string; score: number };
+export type NamesResult = { hits: NameHit[]; partial: boolean };
+export type SearchQuery = { query: string; regex: boolean; caseSensitive: boolean; wholeWord: boolean; scope?: string; include?: string[]; exclude?: string[] };
+/** `line` and `col` are 1-based. `ranges` are [start, end) offsets in `text`, in UTF-16 units. */
+export type SearchMatch = { type: 'match'; path: string; line: number; col: number; text: string; ranges: [number, number][] };
+export type SearchLine =
+  | SearchMatch
+  | { type: 'done'; matches: number; files: number; ms: number; truncated: boolean }
+  | { type: 'error'; message: string };
+export type IndexState = { root: string; state: 'building' | 'ready' | 'error'; count: number; error: string | null };
+export type FilesInfo = { roots: FileRoot[]; index: IndexState[]; rgError: string | null };
+export type FileDraft = { path: string; content: string; baseMtime: number; baseSize: number; updatedAt: number };
+export type DraftMeta = Omit<FileDraft, 'content'>;
+export type RecentFile = { path: string; openedAt: number };
+export type FilesChanged = { root: string; paths: string[]; full?: true };
+/** Messages the browser sends on the events socket. */
+export type WsClientMessage = { type: 'files:watching'; dirs: string[]; files: string[] };
+
 export type PtyState = 'running' | 'exited';
 export type PtySessionInfo = {
   id: string;
@@ -126,7 +166,11 @@ export type WsEvent =
   | { type: 'projects'; data: ProjectsState }
   | { type: 'pty:list'; data: PtySessionInfo[] }
   | { type: 'procs'; data: ProcsSnapshot }
-  | { type: 'keepawake'; data: KeepAwakeState };
+  | { type: 'keepawake'; data: KeepAwakeState }
+  | { type: 'files:changed'; data: FilesChanged }
+  | { type: 'files:index'; data: IndexState }
+  | { type: 'file:saved'; data: { path: string; projectPath: string | null } }
+  | { type: 'file:created'; data: { path: string; kind: 'file' | 'dir'; projectPath: string | null } };
 
 export type Quality = 'auto' | 'full' | 'eco' | 'off';
 export type Settings = {
@@ -139,6 +183,11 @@ export type Settings = {
   projectRoots: string[];
   defaultShell: ShellId | null;
   keepAwake: KeepAwakeMode;
+  fileRoots: string[];
+  showHidden: boolean;
+  editorFontSize: number;
+  editorWrap: boolean;
+  editorTabSize: 2 | 4 | 8;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -151,6 +200,11 @@ export const DEFAULT_SETTINGS: Settings = {
   projectRoots: [],
   defaultShell: null,
   keepAwake: 'auto',
+  fileRoots: [],
+  showHidden: false,
+  editorFontSize: 14,
+  editorWrap: false,
+  editorTabSize: 2,
 };
 
 export type Health = { ok: boolean; db: boolean; version: string; uptime: number; dbError?: string; dbPath?: string };
