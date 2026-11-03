@@ -71,3 +71,17 @@ Rode com `npm run build` e `npm start` (ou pelo atalho DEVHUB). Marque cada item
 - [ ] Deixar o PC sem mexer por 16 minutos com o `npm run dev` rodando: o PC não desliga e `C:\Users\Nicolas\Scripts\auto-desligar\monitor.log` não registra "Aviso de desligamento".
 - [ ] Parar o `dev`: o chip mostra "ligado · auto (encerrando)" e, 2 minutos depois, "desligamento: normal".
 - [ ] Fechar o servidor do DEVHUB com o modo "ligado": em até 10 segundos não sobra nenhum `powershell.exe` do DEVHUB no Gerenciador de Tarefas.
+
+## Arquivos e busca (E3)
+
+- [ ] Abrir um projeto do varzeapro em Arquivos, editar um arquivo e salvar com Ctrl+S. O VSCode, aberto no mesmo arquivo, mostra a mudança.
+- [ ] Editar no VSCode um arquivo aberto (sem alterações) no DEVHUB. O DEVHUB recarrega sozinho, sem perder a posição do cursor.
+- [ ] Editar no DEVHUB sem salvar e mudar o mesmo arquivo no VSCode. Aparece a faixa "O arquivo mudou no disco". "Comparar" mostra as duas versões e "Manter o meu" + Ctrl+S grava a minha.
+- [ ] Pedir ao Claude Code para editar um arquivo aberto no DEVHUB. A faixa aparece se houver alteração local, e a aba recarrega se não houver.
+- [ ] Rodar `npm install` num projeto com a árvore aberta. A interface não trava, e a árvore e o índice se atualizam depois.
+- [ ] Busca de conteúdo em todo `Desktop\Codigos` (por exemplo, `useState`) volta em poucos segundos e respeita o `.gitignore` (nada de `node_modules`).
+- [ ] Ctrl+K com parte de um nome de arquivo acha o arquivo. Ctrl+Enter abre no VSCode.
+- [ ] Mandar um arquivo para a Lixeira pelo DEVHUB e restaurá-lo pela Lixeira do Windows.
+- [ ] Deixar uma alteração sem salvar, desligar o PC e ligar de novo. O rascunho volta com a faixa "Alterações não salvas restauradas".
+- [ ] Pré-visualizar o README do varzeapro, uma imagem, um PDF, um JSON grande e um CSV com ponto e vírgula.
+- [ ] Adicionar uma pasta extra nas Configurações (ex.: Documentos). Ela aparece em Arquivos e entra na busca.

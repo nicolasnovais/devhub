@@ -41,6 +41,8 @@ Para entrar no modo dev, abra `http://localhost:5173/auth?t=<token>` com o token
 | Alt+↑ / ↓ | maximizar / restaurar ou minimizar |
 | F2 / Delete (numa aba) | renomear / apagar o espaço |
 | Esc (no boot) | acelerar o boot |
+| Ctrl+K + nome de arquivo | abre o arquivo |
+| Ctrl+Enter (na paleta) | abre o resultado no VSCode |
 
 ## Projetos, terminal e telemetria (E2)
 
@@ -55,10 +57,20 @@ Para entrar no modo dev, abra `http://localhost:5173/auth?t=<token>` com o token
 | Ctrl+C | interromper o processo |
 | Ctrl+K | abre a paleta do DEVHUB (não chega ao shell) |
 
+## Arquivos e busca (E3)
+
+- **Arquivos:** árvore das pastas dos projetos e das pastas extras (Configurações → Arquivos e busca), com status git (`M` alterado, `U` novo, `A` adicionado, `D` apagado). Clique abre o arquivo numa aba.
+- **Editor:** CodeMirror com destaque de sintaxe. Atalhos: `Ctrl+S` salva, `Ctrl+Shift+S` salva todas, `Ctrl+F` busca, `Ctrl+H` substitui, `Ctrl+G` vai para a linha, `Ctrl+D` seleciona a próxima ocorrência, `Alt+clique` cria outro cursor, `Ctrl+W` fecha a aba, `Ctrl+Tab` troca de aba.
+- **Na árvore:** `F2` renomeia, `Del` manda para a Lixeira (com confirmação), `Ctrl+C`/`Ctrl+X`/`Ctrl+V` copiam e movem, arrastar move (`Ctrl` + arrastar copia), `F5` atualiza. Botão direito: copiar caminho, abrir no VSCode, mostrar no Explorer, terminal aqui.
+- **Previews:** Markdown, imagens, PDF, JSON em árvore e CSV em tabela. "Fonte" abre o arquivo no editor.
+- **Segurança das edições:** alterações não salvas viram rascunho em 1 s e sobrevivem a recarregar e a desligar o PC. Se o arquivo mudar no disco (VSCode, Claude, git), o DEVHUB recarrega sozinho ou mostra a faixa de conflito, e nunca sobrescreve às cegas.
+- **Busca:** app Busca (regex, maiúsculas, palavra inteira, incluir e excluir por glob), `Ctrl+K` (nome de arquivo; vazio mostra os recentes) e o campo de filtro do Arquivos. Tudo respeita o `.gitignore`.
+- Se a busca disser "ripgrep indisponível", rode `npm rebuild @vscode/ripgrep`.
+
 ## Dados
 
 Tudo fica em `data/` (fora do git): `devhub.db` (SQLite), `config.json` (token) e `logs/`.
 
 ## Roteiro
 
-E1 Fundação · E2 Projetos, Terminal e Telemetria (esta versão) · E3 Arquivos · E4 Git & Deploy e Missões · E5 Gamificação · E6 Claude e voz.
+E1 Fundação · E2 Projetos, Terminal e Telemetria · E3 Arquivos e Busca (esta versão) · E4 Git & Deploy e Missões · E5 Gamificação · E6 Claude e voz.
