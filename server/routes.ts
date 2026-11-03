@@ -21,6 +21,11 @@ const settingsSchema = {
     projectRoots: { type: 'array', maxItems: 10, items: { type: 'string', minLength: 1, maxLength: 260 } },
     defaultShell: { enum: ['powershell', 'pwsh', 'gitbash', null] },
     keepAwake: { enum: ['auto', 'on', 'off'] },
+    fileRoots: { type: 'array', maxItems: 20, items: { type: 'string', minLength: 1, maxLength: 260 } },
+    showHidden: { type: 'boolean' },
+    editorFontSize: { type: 'integer', minimum: 13, maximum: 20 },
+    editorWrap: { type: 'boolean' },
+    editorTabSize: { enum: [2, 4, 8] },
   },
 } as const;
 

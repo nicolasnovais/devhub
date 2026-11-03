@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { DEFAULT_SETTINGS, type Disk, type Notification, type NotificationKind, type Sample, type Settings, type WindowRow, type Workspace } from '../shared/types.ts';
+import { DEFAULT_SETTINGS, type DraftMeta, type Disk, type FileDraft, type Notification, type NotificationKind, type RecentFile, type Sample, type Settings, type WindowRow, type Workspace } from '../shared/types.ts';
 import type { Db } from './db.ts';
 import { pathKey } from './paths.ts';
 
@@ -129,4 +129,50 @@ export function listSamples(db: Db, since: number): Sample[] {
 
 export function pruneSamples(db: Db, before: number): number {
   return Number(db.prepare('DELETE FROM telemetry_samples WHERE ts < ?').run(before).changes);
+}
+
+const RECENT_MAX = 50;
+const DRAFTS_MAX = 20;
+
+export function touchRecent(db: Db, path: string, now = Date.now()): void {
+  db.prepare('INSERT INTO recent_files (key, path, opened_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET path = excluded.path, opened_at = excluded.opened_at').run(pathKey(path), path, now);
+  db.prepare('DELETE FROM recent_files WHERE key NOT IN (SELECT key FROM recent_files ORDER BY opened_at DESC LIMIT ?)').run(RECENT_MAX);
+}
+
+export function listRecent(db: Db, limit = RECENT_MAX): RecentFile[] {
+  return db.prepare('SELECT path, opened_at AS openedAt FROM recent_files ORDER BY opened_at DESC LIMIT ?').all(limit) as RecentFile[];
+}
+
+export function forgetRecent(db: Db, path: string): void {
+  db.prepare('DELETE FROM recent_files WHERE key = ?').run(pathKey(path));
+}
+
+export function putDraft(db: Db, d: Omit<FileDraft, 'updatedAt'>, now = Date.now()): 'ok' | 'too_many' {
+  const key = pathKey(d.path);
+  const exists = db.prepare('SELECT 1 FROM file_drafts WHERE key = ?').get(key);
+  if (!exists) {
+    const { n } = db.prepare('SELECT COUNT(*) AS n FROM file_drafts').get() as { n: number };
+    if (n >= DRAFTS_MAX) return 'too_many';
+  }
+  db.prepare(
+    `INSERT INTO file_drafts (key, path, content, base_mtime, base_size, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT(key) DO UPDATE SET path = excluded.path, content = excluded.content, base_mtime = excluded.base_mtime, base_size = excluded.base_size, updated_at = excluded.updated_at`,
+  ).run(key, d.path, d.content, d.baseMtime, d.baseSize, now);
+  return 'ok';
+}
+
+export function getDraft(db: Db, path: string): FileDraft | null {
+  return (db.prepare('SELECT path, content, base_mtime AS baseMtime, base_size AS baseSize, updated_at AS updatedAt FROM file_drafts WHERE key = ?').get(pathKey(path)) as FileDraft | undefined) ?? null;
+}
+
+export function listDrafts(db: Db): DraftMeta[] {
+  return db.prepare('SELECT path, base_mtime AS baseMtime, base_size AS baseSize, updated_at AS updatedAt FROM file_drafts ORDER BY updated_at DESC').all() as DraftMeta[];
+}
+
+export function deleteDraft(db: Db, path: string): void {
+  db.prepare('DELETE FROM file_drafts WHERE key = ?').run(pathKey(path));
+}
+
+export function moveDraft(db: Db, from: string, to: string): void {
+  db.prepare('UPDATE OR REPLACE file_drafts SET key = ?, path = ? WHERE key = ?').run(pathKey(to), to, pathKey(from));
 }

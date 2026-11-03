@@ -40,6 +40,19 @@ const MIGRATIONS: string[] = [
      net_tx INTEGER NOT NULL,
      disk_json TEXT NOT NULL
    );`,
+  `CREATE TABLE recent_files (
+     key TEXT PRIMARY KEY,
+     path TEXT NOT NULL,
+     opened_at INTEGER NOT NULL
+   );
+   CREATE TABLE file_drafts (
+     key TEXT PRIMARY KEY,
+     path TEXT NOT NULL,
+     content TEXT NOT NULL,
+     base_mtime INTEGER NOT NULL,
+     base_size INTEGER NOT NULL,
+     updated_at INTEGER NOT NULL
+   );`,
 ];
 
 export function openDb(file: string): Db {

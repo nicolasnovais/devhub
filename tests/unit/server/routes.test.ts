@@ -25,6 +25,11 @@ describe('settings', () => {
     expect((await call('PUT', '/api/settings', { hacker: 1 })).statusCode).toBe(400);
     expect((await call('PUT', '/api/settings', { volume: 3 })).statusCode).toBe(400);
   });
+  it('accepts the E3 keys and refuses out-of-range values', async () => {
+    expect((await call('PUT', '/api/settings', { fileRoots: ['C:\\Docs'], editorFontSize: 16, editorTabSize: 4, editorWrap: true, showHidden: true })).statusCode).toBe(200);
+    expect((await call('PUT', '/api/settings', { editorFontSize: 40 })).statusCode).toBe(400);
+    expect((await call('PUT', '/api/settings', { editorTabSize: 3 })).statusCode).toBe(400);
+  });
   it('accepts the E2 keys', async () => {
     const r = await call('PUT', '/api/settings', { projectRoots: ['C:\\Code'], defaultShell: 'gitbash', keepAwake: 'off' });
     expect(r.json()).toMatchObject({ projectRoots: ['C:\\Code'], defaultShell: 'gitbash', keepAwake: 'off' });
