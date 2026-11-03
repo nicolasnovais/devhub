@@ -20,6 +20,10 @@ describe('apps registry', () => {
     expect(a.future).toBeFalsy();
   });
 
+  it('registers Busca as an E3 app', () => {
+    expect(appById('busca')).toMatchObject({ stage: 'E3', singleton: true, icon: 'search' });
+  });
+
   it('renders placeholders that announce their delivery', () => {
     const files = appById('git')!;
     const C = files.component;

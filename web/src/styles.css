@@ -397,3 +397,32 @@ h1, h2, h3 { font-family: var(--head); font-weight: 600; }
 
 .index-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
 .index-list li { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center; }
+
+/* E3 · Busca */
+.search-app { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.search-bar, .search-filters { display: flex; gap: 6px; padding: 8px 12px 0; }
+.search-bar input, .search-filters input, .search-filters select, .files-filter input {
+  flex: 1; min-width: 0; font: 13px var(--mono); color: var(--txt); background: #050205; border: 1px solid var(--line); padding: 6px 8px; }
+.search-bar input:focus, .files-filter input:focus { border-color: var(--cyan); outline: none; }
+.search-bar input.bad { border-color: var(--red); }
+.search-filters select { flex: 0 0 200px; }
+.tgl { padding: 4px 9px; font: 600 12px var(--mono); color: var(--sub); background: rgba(255, 255, 255, 0.05); border: 1px solid transparent; }
+.tgl.on { color: #0b0508; background: var(--cyan); }
+.results { flex: 1; overflow: auto; padding: 8px 0; }
+.rgroup header { display: flex; align-items: center; gap: 8px; padding: 4px 12px; cursor: pointer; }
+.rgroup header:hover { background: rgba(255, 255, 255, 0.04); }
+.rgroup header b { color: var(--txt); }
+.rpath { color: var(--mute); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.rcount { min-width: 22px; padding: 0 6px; text-align: center; font-size: 11px; color: #0b0508; background: var(--y); }
+.rline { display: flex; gap: 10px; width: 100%; padding: 2px 12px 2px 34px; text-align: left; color: var(--sub); }
+.rline:hover { background: rgba(0, 229, 245, 0.08); color: var(--txt); }
+.rline .ln { min-width: 36px; text-align: right; color: var(--mute); }
+.rline code { font: 13px var(--mono); white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+.rline mark { color: #0b0508; background: var(--y); }
+.files-filter { display: flex; gap: 4px; padding: 0 8px 6px; }
+.filter-panel { flex: 1; overflow: auto; }
+.name-hits { list-style: none; margin: 0; padding: 0; }
+.name-hits button { display: flex; flex-direction: column; width: 100%; padding: 4px 12px; text-align: left; }
+.name-hits button:hover { background: rgba(0, 229, 245, 0.08); }
+.name-hits span { font-size: 12px; color: var(--mute); }
+.name-hits .empty, .filter-foot { padding: 8px 12px; color: var(--mute); }

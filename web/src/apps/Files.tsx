@@ -1,6 +1,7 @@
 import { useEffect, useState, type KeyboardEvent } from 'react';
 import { useDocs } from '../files/docs.ts';
 import { FileTab } from '../files/FileTab.tsx';
+import { FilterPanel } from '../files/FilterPanel.tsx';
 import { langLabel } from '../files/kinds.ts';
 import { filesProps, type FilesProps, type FilesTab } from '../files/open.ts';
 import { baseName, isUnder, keyOf, relTo } from '../files/paths.ts';
@@ -18,6 +19,8 @@ export function FilesApp({ winId }: { winId: string }) {
   const showHidden = useSettings((s) => s.settings.showHidden);
   const [selected, setSelected] = useState<string[]>([]);
   const [cursor, setCursor] = useState<{ line: number; col: number } | null>(null);
+  const [filter, setFilter] = useState('');
+  const [filterMode, setFilterMode] = useState<'name' | 'content'>('name');
   const setP = (p: Partial<FilesProps>) => useWm.getState().setProps(winId, p);
 
   useEffect(() => {
@@ -82,18 +85,32 @@ export function FilesApp({ winId }: { winId: string }) {
         {props.root ? (
           <>
             <div className="files-root" title={props.root}>{baseName(props.root)}</div>
-            <Tree
-              root={props.root}
-              expanded={props.expanded}
-              selected={selected}
-              showHidden={showHidden}
-              onExpanded={(expanded) => setP({ expanded })}
-              onSelect={setSelected}
-              onOpen={(path) => {
-                const known = props.tabs.some((t) => keyOf(t.path) === keyOf(path));
-                setP({ tabs: known ? props.tabs : [...props.tabs, { path, mode: 'preview' }], active: path });
-              }}
-            />
+            <div className="files-filter">
+              <input
+                aria-label="Filtrar arquivos"
+                placeholder={filterMode === 'name' ? 'Filtrar por nome…' : 'Buscar conteúdo nesta pasta…'}
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Escape') setFilter(''); }}
+              />
+              <button className={`tgl ${filterMode === 'content' ? 'on' : ''}`} aria-pressed={filterMode === 'content'} aria-label="Buscar no conteúdo" title="Buscar no conteúdo" onClick={() => setFilterMode(filterMode === 'name' ? 'content' : 'name')}>conteúdo</button>
+            </div>
+            {filter.trim() ? (
+              <FilterPanel root={props.root} query={filter} mode={filterMode} />
+            ) : (
+              <Tree
+                root={props.root}
+                expanded={props.expanded}
+                selected={selected}
+                showHidden={showHidden}
+                onExpanded={(expanded) => setP({ expanded })}
+                onSelect={setSelected}
+                onOpen={(path) => {
+                  const known = props.tabs.some((t) => keyOf(t.path) === keyOf(path));
+                  setP({ tabs: known ? props.tabs : [...props.tabs, { path, mode: 'preview' }], active: path });
+                }}
+              />
+            )}
           </>
         ) : (
           <p className="files-msg">Escolha uma pasta na barra lateral.</p>
