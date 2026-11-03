@@ -107,4 +107,38 @@ describe('FilesApp', () => {
     expect(await requestClose(win)).toBe(false);
     expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/não salvas em 1 arquivo/));
   });
+
+  it('shows the name input for a new item in a collapsed folder and releases the keyboard on Esc', async () => {
+    render(<FilesApp winId={win} />);
+    await settle();
+    fireEvent.click(screen.getByText('src'));
+    await settle();
+    fireEvent.click(screen.getByText('src'));
+    await settle();
+    expect(screen.queryByText('a.ts')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Novo arquivo' }));
+    await settle();
+    const input = screen.getByLabelText('Nome do arquivo');
+    fireEvent.keyDown(input, { key: 'Escape' });
+    await settle();
+    expect(screen.queryByLabelText('Nome do arquivo')).toBeNull();
+    fireEvent.keyDown(screen.getByTestId('tree'), { key: 'F2' });
+    expect(screen.getByLabelText('Novo nome')).toBeTruthy();
+  });
+
+  it('commits a rename on blur and closes the context menu on an outside mousedown', async () => {
+    render(<FilesApp winId={win} />);
+    await settle();
+    fireEvent.click(screen.getByText('README.md'));
+    fireEvent.keyDown(screen.getByTestId('tree'), { key: 'F2' });
+    const input = screen.getByLabelText('Novo nome');
+    fireEvent.change(input, { target: { value: 'B.md' } });
+    fireEvent.blur(input);
+    await settle();
+    expect(api.renameFile).toHaveBeenCalledWith('C:\\R\\README.md', 'B.md');
+    fireEvent.contextMenu(screen.getByText('src'));
+    expect(screen.getByRole('menu')).toBeTruthy();
+    fireEvent.mouseDown(document.body);
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
 });

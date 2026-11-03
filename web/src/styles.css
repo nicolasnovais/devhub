@@ -324,12 +324,12 @@ h1, h2, h3 { font-family: var(--head); font-weight: 600; }
 .git { margin-left: auto; font: 700 11px var(--mono); }
 .git-M { color: #fcee0a; } .git-U { color: #00e5f5; } .git-A { color: #7bd88f; } .git-D { color: #ff4d6d; }
 .git-dot { margin-left: auto; width: 6px; height: 6px; border-radius: 50%; background: #fcee0a; }
-.ctx { position: fixed; z-index: 60; min-width: 220px; list-style: none; margin: 0; padding: 4px 0; background: #0e0a0e; border: 1px solid var(--line); box-shadow: 0 14px 40px rgba(0, 0, 0, 0.6); }
-.ctx li { display: flex; justify-content: space-between; gap: 16px; padding: 6px 14px; cursor: pointer; }
-.ctx li:hover { background: rgba(0, 229, 245, 0.12); }
-.ctx li.sep { height: 1px; padding: 0; margin: 4px 0; background: var(--line); cursor: default; }
-.ctx li.danger { color: var(--red); }
-.ctx kbd { color: var(--mute); font: 11px var(--mono); }
+.fctx { position: absolute; z-index: 60; min-width: 220px; list-style: none; margin: 0; padding: 4px 0; background: #0e0a0e; border: 1px solid var(--line); box-shadow: 0 14px 40px rgba(0, 0, 0, 0.6); }
+.fctx li { display: flex; justify-content: space-between; gap: 16px; padding: 6px 14px; cursor: pointer; }
+.fctx li:hover { background: rgba(0, 229, 245, 0.12); }
+.fctx li.sep { height: 1px; padding: 0; margin: 4px 0; background: var(--line); cursor: default; }
+.fctx li.danger { color: var(--red); }
+.fctx kbd { color: var(--mute); font: 11px var(--mono); }
 .files-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .files-tabs { display: flex; overflow-x: auto; border-bottom: 1px solid var(--line); min-height: 34px; }
 .ftab { display: flex; align-items: center; gap: 6px; padding: 0 6px 0 12px; height: 34px; color: var(--sub); border-right: 1px solid var(--line); cursor: pointer; white-space: nowrap; }

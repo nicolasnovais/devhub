@@ -28,6 +28,7 @@ export function Tree(p: TreeProps) {
   const dirs = useFiles((s) => s.dirs);
   const [editing, setEditing] = useState<Editing>(null);
   const [menu, setMenu] = useState<Menu>(null);
+  const wrap = useRef<HTMLDivElement>(null);
   const [dropOn, setDropOn] = useState<string | null>(null);
   const anchor = useRef<string | null>(null);
   const expandedKeys = useMemo(() => new Set(p.expanded.map(keyOf)), [p.expanded]);
@@ -38,6 +39,17 @@ export function Tree(p: TreeProps) {
     const want = [p.root, ...p.expanded.filter((d) => isUnder(d, p.root))];
     for (const d of want) if (!useFiles.getState().dirs[keyOf(d)]) void useFiles.getState().loadDir(d);
   }, [p.root, p.expanded]);
+
+  // Close the context menu on any mousedown outside it.
+  const menuOpen = menu !== null;
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = (e: globalThis.MouseEvent) => {
+      if (!(e.target instanceof Node && wrap.current?.querySelector('.fctx')?.contains(e.target))) setMenu(null);
+    };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [menuOpen]);
 
   const rows = useMemo(() => {
     const out: Row[] = [];
@@ -114,6 +126,11 @@ export function Tree(p: TreeProps) {
     else void moveItems(paths, dir);
   };
 
+  const startNew = (dir: string, type: 'file' | 'dir') => {
+    if (keyOf(dir) !== keyOf(p.root) && !expandedKeys.has(keyOf(dir))) p.onExpanded([...p.expanded, dir]);
+    setEditing({ kind: 'new', dir, type });
+  };
+
   const commitEdit = async (value: string) => {
     const ed = editing;
     setEditing(null);
@@ -122,7 +139,6 @@ export function Tree(p: TreeProps) {
       const to = await renameItem(ed.path, value);
       if (to) p.onSelect([to]);
     } else {
-      if (!p.expanded.some((d) => keyOf(d) === keyOf(ed.dir)) && keyOf(ed.dir) !== keyOf(p.root)) p.onExpanded([...p.expanded, ed.dir]);
       await createAt(ed.dir, ed.type, value);
     }
   };
@@ -131,7 +147,8 @@ export function Tree(p: TreeProps) {
     e.preventDefault();
     e.stopPropagation();
     if (entry && !selectedKeys.has(keyOf(entry.path))) p.onSelect([entry.path]);
-    setMenu({ x: e.clientX, y: e.clientY, target: entry });
+    const rect = wrap.current?.getBoundingClientRect();
+    setMenu({ x: e.clientX - (rect?.left ?? 0), y: e.clientY - (rect?.top ?? 0), target: entry });
   };
 
   const attempt = (fn: () => Promise<unknown>, title: string) => () => {
@@ -141,14 +158,14 @@ export function Tree(p: TreeProps) {
 
   const newInput = (dir: string, depth: number) =>
     editing?.kind === 'new' && keyOf(editing.dir) === keyOf(dir) ? (
-      <NameInput depth={depth} initial="" label={editing.type === 'file' ? 'Nome do arquivo' : 'Nome da pasta'} onDone={commitEdit} onCancel={() => setEditing(null)} />
+      <NameInput depth={depth} initial="" label={editing.type === 'file' ? 'Nome do arquivo' : 'Nome da pasta'} onDone={commitEdit} onCancel={() => setEditing(null)} commitOnBlur={false} />
     ) : null;
 
   return (
-    <div className="tree-wrap">
+    <div className="tree-wrap" ref={wrap}>
       <div className="tree-tools">
-        <button className="icon-btn" aria-label="Novo arquivo" title="Novo arquivo" onClick={() => setEditing({ kind: 'new', dir: targetDir(), type: 'file' })}>+ arq</button>
-        <button className="icon-btn" aria-label="Nova pasta" title="Nova pasta" onClick={() => setEditing({ kind: 'new', dir: targetDir(), type: 'dir' })}>+ pasta</button>
+        <button className="icon-btn" aria-label="Novo arquivo" title="Novo arquivo" onClick={() => startNew(targetDir(), 'file')}>+ arq</button>
+        <button className="icon-btn" aria-label="Nova pasta" title="Nova pasta" onClick={() => startNew(targetDir(), 'dir')}>+ pasta</button>
         <button className="icon-btn" aria-label="Atualizar" title="Atualizar (F5)" onClick={() => { for (const d of [p.root, ...p.expanded]) void useFiles.getState().loadDir(d); }}>↻</button>
       </div>
       <div
@@ -169,7 +186,7 @@ export function Tree(p: TreeProps) {
           const k = keyOf(entry.path);
           const open = entry.dir && expandedKeys.has(k);
           if (editing?.kind === 'rename' && keyOf(editing.path) === k) {
-            return <NameInput key={k} depth={depth} initial={entry.name} label="Novo nome" onDone={commitEdit} onCancel={() => setEditing(null)} />;
+            return <NameInput key={k} depth={depth} initial={entry.name} label="Novo nome" onDone={commitEdit} onCancel={() => setEditing(null)} commitOnBlur />;
           }
           return (
             <div key={k}>
@@ -201,10 +218,10 @@ export function Tree(p: TreeProps) {
         })}
       </div>
       {menu && (
-        <ul className="ctx" role="menu" style={{ left: menu.x, top: menu.y }} onMouseLeave={() => setMenu(null)}>
+        <ul className="fctx" role="menu" style={{ left: menu.x, top: menu.y }} onMouseLeave={() => setMenu(null)}>
           {menu.target && !menu.target.dir && <li role="menuitem" onClick={() => { setMenu(null); p.onOpen(menu.target!.path); }}>Abrir</li>}
-          <li role="menuitem" onClick={() => { setMenu(null); setEditing({ kind: 'new', dir: targetDir(menu.target), type: 'file' }); }}>Novo arquivo</li>
-          <li role="menuitem" onClick={() => { setMenu(null); setEditing({ kind: 'new', dir: targetDir(menu.target), type: 'dir' }); }}>Nova pasta</li>
+          <li role="menuitem" onClick={() => { setMenu(null); startNew(targetDir(menu.target), 'file'); }}>Novo arquivo</li>
+          <li role="menuitem" onClick={() => { setMenu(null); startNew(targetDir(menu.target), 'dir'); }}>Nova pasta</li>
           {menu.target && <>
             <li role="menuitem" onClick={() => { setMenu(null); setEditing({ kind: 'rename', path: menu.target!.path }); }}>Renomear <kbd>F2</kbd></li>
             <li role="menuitem" onClick={() => { setMenu(null); setClip({ op: 'copy', paths: selectedEntries.map((x) => x.path) }); }}>Copiar <kbd>Ctrl+C</kbd></li>
@@ -229,8 +246,9 @@ export function Tree(p: TreeProps) {
   );
 }
 
-function NameInput(o: { depth: number; initial: string; label: string; onDone(v: string): void; onCancel(): void }) {
+function NameInput(o: { depth: number; initial: string; label: string; onDone(v: string): void; onCancel(): void; commitOnBlur: boolean }) {
   const ref = useRef<HTMLInputElement>(null);
+  const done = useRef(false);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -246,10 +264,15 @@ function NameInput(o: { depth: number; initial: string; label: string; onDone(v:
         defaultValue={o.initial}
         onKeyDown={(e) => {
           e.stopPropagation();
-          if (e.key === 'Enter') o.onDone(e.currentTarget.value);
-          if (e.key === 'Escape') o.onCancel();
+          if (e.key === 'Enter' && !done.current) { done.current = true; o.onDone(e.currentTarget.value); }
+          if (e.key === 'Escape' && !done.current) { done.current = true; o.onCancel(); }
         }}
-        onBlur={o.onCancel}
+        onBlur={(e) => {
+          if (done.current) return;
+          done.current = true;
+          if (o.commitOnBlur) o.onDone(e.currentTarget.value);
+          else o.onCancel();
+        }}
       />
     </div>
   );
