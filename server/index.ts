@@ -5,9 +5,13 @@ import { allowedOrigins, buildApp } from './app.ts';
 import { createBus } from './bus.ts';
 import { loadConfig } from './config.ts';
 import { openDb, type Db } from './db.ts';
+import { listFiles, rgBinary } from './files/rg.ts';
+import { computeRoots } from './files/roots.ts';
+import { createFilesService, type FilesService } from './files/service.ts';
+import { createTrash } from './files/trash.ts';
 import { createKeepAwake, type KeepAwake } from './keepawake.ts';
 import { createOpener } from './projects/external.ts';
-import { createGitReader } from './projects/git.ts';
+import { createGitMarks, createGitReader } from './projects/git.ts';
 import { createProjectRegistry, type ProjectRegistry } from './projects/registry.ts';
 import { effectiveRoots } from './projects/roots.ts';
 import { loadNodePty } from './pty/node-pty.ts';
@@ -41,6 +45,7 @@ let registry: ProjectRegistry | null = null;
 let history: History | null = null;
 let keepAwake: KeepAwake | null = null;
 let manager: PtyManager | null = null;
+let files: FilesService | null = null;
 const stops: (() => void | Promise<void>)[] = [];
 
 const alerts = createAlerts({
@@ -67,6 +72,20 @@ if (db) {
   });
   await registry.start();
 
+  const rg = await rgBinary();
+  if (rg.error) console.error(`DEVHUB: busca indisponível: ${rg.error}`);
+  const rgPath = rg.path;
+  const filesSvc = createFilesService({
+    bus,
+    getRoots: () => computeRoots({ projects: registry!.state().projects.filter((p) => !p.missing), projectRoots: effectiveRoots(settings()), fileRoots: settings().fileRoots }),
+    listFiles: rgPath ? (root) => listFiles(rgPath, root) : null,
+  });
+  files = filesSvc;
+  filesSvc.sync();
+  bus.on((e) => {
+    if (e.type === 'projects') filesSvc.sync();
+  });
+
   let ptyError: string | null = null;
   try {
     manager = createPtyManager({ spawn: await loadNodePty(), bus, onExit: (s) => alerts.onSessionExit(s) });
@@ -88,6 +107,7 @@ if (db) {
 
   const reg = registry;
   let lastRoots = JSON.stringify(effectiveRoots(settings()));
+  let lastFileRoots = JSON.stringify(settings().fileRoots);
   services = {
     projects: reg,
     settings,
@@ -98,10 +118,16 @@ if (db) {
         lastRoots = roots;
         reg.refresh().catch((err) => console.error('DEVHUB: falha ao reler os projetos', err));
       }
+      const fileRoots = JSON.stringify(s.fileRoots);
+      if (fileRoots !== lastFileRoots) {
+        lastFileRoots = fileRoots;
+        filesSvc.sync();
+      }
       if (s.keepAwake !== ka.state().mode) ka.setMode(s.keepAwake);
     },
     pty: { manager, error: ptyError, shells: detectShells() },
     history,
+    files: { service: filesSvc, trash: createTrash(), marks: createGitMarks(), rg: rg.path, rgError: rg.error },
   };
 }
 
@@ -127,6 +153,7 @@ const shutdown = async () => {
     keepAwake?.stop();
     await manager?.shutdown();
     registry?.stop();
+    files?.stop();
     ps.stop();
     await app.close();
     db?.close();

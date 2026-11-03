@@ -49,4 +49,16 @@ describe('/ws', () => {
     expect(got).toEqual(['projects', 'keepawake']);
     ws.terminate();
   });
+
+  it('forwards files:changed only for what the socket watches', async () => {
+    const got: unknown[] = [];
+    const ws = await app.injectWS('/ws', { headers: { cookie: `devhub=${TOKEN}` } }, { onInit: (sock) => sock.on('message', (d: Buffer) => got.push(JSON.parse(String(d)))) });
+    ws.send(JSON.stringify({ type: 'files:watching', dirs: ['C:\\R\\src'], files: [] }));
+    await new Promise((r) => setTimeout(r, 50));
+    bus.emit({ type: 'files:changed', data: { root: 'C:\\R', paths: ['C:\\R\\other.ts'] } });
+    bus.emit({ type: 'files:changed', data: { root: 'C:\\R', paths: ['C:\\R\\src\\a.ts', 'C:\\R\\other.ts'] } });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(got).toEqual([{ type: 'files:changed', data: { root: 'C:\\R', paths: ['C:\\R\\src\\a.ts'] } }]);
+    ws.terminate();
+  });
 });
