@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen } from '@testing-library/react';
+import { undo } from '@codemirror/commands';
 import { EditorView } from '@codemirror/view';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -56,6 +57,15 @@ describe('Editor', () => {
     expect(v.state.doc.toString()).toBe('reloaded\n');
     expect(v.state.readOnly).toBe(true);
     expect(docOf(P)!.dirty).toBe(false);
+  });
+
+  it('keeps external replacements out of the undo history', () => {
+    render(<Editor path={P} />);
+    act(() => { useDocs.setState({ docs: { 'c:\\r\\a.ts': doc({ text: 'reloaded\n', saved: 'reloaded\n', version: 2 }) } }); });
+    const v = viewOf();
+    expect(v.state.doc.toString()).toBe('reloaded\n');
+    undo(v);
+    expect(v.state.doc.toString()).toBe('reloaded\n');
   });
 
   it('moves the cursor to a revealed position and clears it', () => {

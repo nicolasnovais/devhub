@@ -1,5 +1,5 @@
 import { indentUnit } from '@codemirror/language';
-import { Compartment, EditorState } from '@codemirror/state';
+import { Compartment, EditorState, Transaction } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { useEffect, useRef } from 'react';
 import { useSettings } from '../../settings/store.ts';
@@ -68,7 +68,7 @@ export default function Editor({ path, onCursor, onSaveAll }: Props) {
     if (v.state.doc.toString() === doc.text) return;
     const anchor = Math.min(v.state.selection.main.anchor, doc.text.length);
     applying.current = true;
-    v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: doc.text }, selection: { anchor } });
+    v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: doc.text }, selection: { anchor }, annotations: Transaction.addToHistory.of(false) });
     applying.current = false;
   }, [doc?.version]); // eslint-disable-line react-hooks/exhaustive-deps
 
