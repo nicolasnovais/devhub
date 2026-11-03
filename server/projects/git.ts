@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import type { GitInfo } from '../../shared/types.ts';
+import type { GitInfo, GitMark } from '../../shared/types.ts';
 import { pathKey } from '../paths.ts';
 
 export type GitRun = (args: string[], cwd: string) => Promise<string>;
@@ -96,6 +96,53 @@ export function createGitReader(o: { run?: GitRun; ttlMs?: number; concurrency?:
     },
     cached(path) {
       return cache.get(pathKey(path))?.info;
+    },
+  };
+}
+
+export type GitMarks = Map<string, GitMark | '!'>;
+
+const markKey = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+
+/** Parses `git status --porcelain=v1 -z --ignored`. Renames carry the old path as the next NUL field. */
+export function parsePorcelainZ(out: string): GitMarks {
+  const marks: GitMarks = new Map();
+  const fields = out.split('\0');
+  for (let i = 0; i < fields.length; i++) {
+    const f = fields[i];
+    if (f.length < 4) continue;
+    const x = f[0];
+    const y = f[1];
+    const path = markKey(f.slice(3));
+    let mark: GitMark | '!';
+    if (x === '!') mark = '!';
+    else if (x === '?') mark = 'U';
+    else if (x === 'D' || y === 'D') mark = 'D';
+    else if (x === 'A' || x === 'R' || x === 'C') mark = 'A';
+    else mark = 'M';
+    marks.set(path, mark);
+    if (x === 'R' || x === 'C') i++; // skip the original path
+  }
+  return marks;
+}
+
+export type GitMarksReader = { read(repo: string): Promise<GitMarks> };
+
+export function createGitMarks(o: { run?: GitRun; ttlMs?: number; now?: () => number } = {}): GitMarksReader {
+  const run = o.run ?? runGit;
+  const ttl = o.ttlMs ?? 3000;
+  const now = o.now ?? Date.now;
+  const limit = createLimiter(2);
+  const cache = new Map<string, { at: number; marks: Promise<GitMarks> }>();
+  return {
+    read(repo) {
+      const key = pathKey(repo);
+      const hit = cache.get(key);
+      if (hit && now() - hit.at < ttl) return hit.marks;
+      const marks = limit(() => run(['--no-optional-locks', 'status', '--porcelain=v1', '-z', '--ignored'], repo)).then(parsePorcelainZ);
+      cache.set(key, { at: now(), marks });
+      marks.catch(() => cache.delete(key));
+      return marks;
     },
   };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createGitReader, createLimiter, gitMessage, parseStatus } from '../../../../server/projects/git.ts';
+import { createGitMarks, createGitReader, createLimiter, gitMessage, parsePorcelainZ, parseStatus } from '../../../../server/projects/git.ts';
 
 const CLEAN = '# branch.oid abc\n# branch.head main\n# branch.upstream origin/main\n# branch.ab +0 -0\n';
 const DIRTY = '# branch.oid abc\n# branch.head feat/x\n# branch.upstream origin/feat/x\n# branch.ab +3 -1\n1 .M N... 100644 100644 100644 a b src/a.ts\n2 R. N... 100644 100644 100644 a b R100 n.ts\to.ts\nu UU N... 1 2 3 4 a b c x.ts\n? notes.md\n? tmp/\n';
@@ -70,5 +70,28 @@ describe('gitMessage', () => {
   it('explains a missing git binary', () => {
     expect(gitMessage(Object.assign(new Error('x'), { code: 'ENOENT' }))).toBe('git não encontrado');
     expect(gitMessage(new Error('fatal'))).toBe('git indisponível');
+  });
+});
+
+describe('parsePorcelainZ', () => {
+  it('maps v1 -z entries to marks, including renames, untracked dirs and ignored items', () => {
+    const out = [' M src/a.ts', 'A  src/new.ts', ' D old.ts', 'R  src/b2.ts', 'src/b.ts', '?? notes/', '!! node_modules/', '!! .env', 'MM Src/Mixed.TS', ''].join('\0');
+    const m = parsePorcelainZ(out);
+    expect(Object.fromEntries(m)).toEqual({
+      'src/a.ts': 'M', 'src/new.ts': 'A', 'old.ts': 'D', 'src/b2.ts': 'A', notes: 'U', node_modules: '!', '.env': '!', 'src/mixed.ts': 'M',
+    });
+  });
+
+  it('caches marks per repository for the TTL', async () => {
+    let now = 0;
+    const run = vi.fn(async (_args: string[]) => ' M a.ts\0');
+    const r = createGitMarks({ run, ttlMs: 3000, now: () => now });
+    await r.read('C:\\Repo');
+    await r.read('c:\\repo');
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(run.mock.calls[0][0]).toEqual(['--no-optional-locks', 'status', '--porcelain=v1', '-z', '--ignored']);
+    now = 5000;
+    await r.read('C:\\Repo');
+    expect(run).toHaveBeenCalledTimes(2);
   });
 });
