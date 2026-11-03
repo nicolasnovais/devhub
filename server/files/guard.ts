@@ -1,5 +1,5 @@
-import { realpath } from 'node:fs/promises';
-import { dirname, join, resolve, sep } from 'node:path';
+import { lstat, realpath } from 'node:fs/promises';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { isInside, pathKey, realDir } from '../paths.ts';
 
 export const MAX_PATH = 260;
@@ -37,7 +37,7 @@ function owner(real: string, roots: { given: string; real: string }[]): string |
   // The longest matching root wins, so a project inside Desktop\Codigos reports the project.
   let best: { given: string; real: string } | null = null;
   for (const r of roots) if (isInside(real, r.real) && (!best || r.real.length > best.real.length)) best = r;
-  return best?.given ?? null;
+  return best?.real ?? null;
 }
 
 function precheck(p: string): GuardError | null {
@@ -73,6 +73,13 @@ export async function guardTarget(p: string, roots: string[]): Promise<Guarded> 
       const root = owner(full, await realRoots(roots));
       return root ? { ok: true, path: full, root } : { ok: false, error: 'outside' };
     } catch {
+      // A dangling junction or symlink fails realpath but still exists: following it could leave the root.
+      try {
+        await lstat(cur);
+        return { ok: false, error: 'outside' };
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== 'ENOENT') return { ok: false, error: 'outside' };
+      }
       const up = dirname(cur);
       if (up === cur) return { ok: false, error: 'outside' };
       rest.push(cur.slice(up.length).replace(/^[\\/]+/, ''));
@@ -81,10 +88,10 @@ export async function guardTarget(p: string, roots: string[]): Promise<Guarded> 
   }
 }
 
-/** The root itself and anything inside a `.git` folder cannot be written, moved, renamed or trashed. */
+/** `root` must be the real path returned by the guard. The root itself and anything inside a `.git` folder cannot be written, moved, renamed or trashed. */
 export function isProtected(path: string, root: string): boolean {
   if (pathKey(path) === pathKey(root)) return true;
-  return pathKey(path).split(sep).includes('.git');
+  return pathKey(relative(root, path)).split(sep).includes('.git');
 }
 
 const MESSAGES: Record<GuardError, string> = {

@@ -14,7 +14,15 @@ mkdirSync(outside);
 writeFileSync(join(root, 'src', 'a.ts'), 'x');
 writeFileSync(join(outside, 'secret.txt'), 's');
 // A junction inside the root that points outside it.
-if (process.platform === 'win32') execFileSync('cmd', ['/c', 'mklink', '/J', join(root, 'escape'), outside]);
+const rootlink = join(base, 'rootlink');
+const gone = join(base, 'gone');
+mkdirSync(gone);
+if (process.platform === 'win32') {
+  execFileSync('cmd', ['/c', 'mklink', '/J', join(root, 'escape'), outside]);
+  execFileSync('cmd', ['/c', 'mklink', '/J', rootlink, root]);
+  execFileSync('cmd', ['/c', 'mklink', '/J', join(root, 'dangling'), gone]);
+  rmSync(gone, { recursive: true });
+}
 afterAll(() => rmSync(base, { recursive: true, force: true }));
 
 describe('validName', () => {
@@ -27,7 +35,7 @@ describe('validName', () => {
 describe('guardExisting', () => {
   it('accepts paths inside a root and returns the real path and the root', async () => {
     const r = await guardExisting(join(root, 'src', 'a.ts'), [root]);
-    expect(r).toMatchObject({ ok: true, root });
+    expect(r.ok && r.root.toLowerCase()).toBe(root.toLowerCase());
     expect(r.ok && r.path.toLowerCase()).toBe(join(root, 'src', 'a.ts').toLowerCase());
   });
 
@@ -44,6 +52,10 @@ describe('guardExisting', () => {
 });
 
 describe('guardTarget', () => {
+  it.runIf(process.platform === 'win32')('refuses a new file under a dangling junction', async () => {
+    expect(await guardTarget(join(root, 'dangling', 'x.txt'), [root])).toEqual({ ok: false, error: 'outside' });
+  });
+
   it('accepts a new path under an existing folder, including new subfolders', async () => {
     const r = await guardTarget(join(root, 'src', 'lib', 'new.ts'), [root]);
     expect(r.ok && r.path.toLowerCase()).toBe(join(root, 'src', 'lib', 'new.ts').toLowerCase());
@@ -59,7 +71,25 @@ describe('guardTarget', () => {
   });
 });
 
+describe('root reached through a junction', () => {
+  it.runIf(process.platform === 'win32')('returns the real root so protection still works', async () => {
+    const top = await guardExisting(rootlink, [rootlink]);
+    expect(top.ok && isProtected(top.path, top.root)).toBe(true);
+    const file = await guardExisting(join(rootlink, 'src', 'a.ts'), [rootlink]);
+    expect(file.ok && file.root.toLowerCase()).toBe(root.toLowerCase());
+    expect(file.ok && isProtected(file.path, file.root)).toBe(false);
+    const git = await guardExisting(join(rootlink, '.git'), [rootlink]);
+    expect(git.ok && isProtected(git.path, git.root)).toBe(true);
+  });
+});
+
 describe('isProtected and guardReply', () => {
+  it('ignores .git above the root', () => {
+    const deep = join(base, '.git', 'proj');
+    expect(isProtected(join(deep, 'src'), deep)).toBe(false);
+    expect(isProtected(join(deep, '.git', 'x'), deep)).toBe(true);
+  });
+
   it('protects the root itself and .git', () => {
     expect(isProtected(root, root)).toBe(true);
     expect(isProtected(join(root, '.git'), root)).toBe(true);
