@@ -79,7 +79,9 @@ export function openFile(path: string, pos?: { line: number; col: number }): str
   const id = ensureWindow(fileRoot);
   const p = filesProps(useWm.getState().wins[id]);
   const known = p.tabs.find((t) => keyOf(t.path) === keyOf(path));
-  const tabs = known ? p.tabs : [...p.tabs, { path, mode: 'preview' as const }];
+  const listed = known ? p.tabs : [...p.tabs, { path, mode: 'preview' as const }];
+  // A position only exists in the editor, so it wins over the preview.
+  const tabs = pos ? listed.map((t) => (keyOf(t.path) === keyOf(path) ? { ...t, mode: 'source' as const } : t)) : listed;
   const root = p.root && isUnder(path, p.root) ? p.root : fileRoot;
   useWm.getState().setProps(id, {
     root,

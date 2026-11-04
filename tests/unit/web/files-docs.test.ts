@@ -147,6 +147,44 @@ describe('useDocs', () => {
     expect(docOf(P)).toMatchObject({ disk: 'deleted', diskText: null, dirty: true });
   });
 
+  it('restores a draft whose file was deleted, and saving recreates it', async () => {
+    vi.mocked(api.readFile).mockRejectedValueOnce(new ApiError(404, 'not_found'));
+    vi.mocked(api.getDraft).mockResolvedValueOnce({ path: P, content: 'kept', baseMtime: 10, baseSize: 4 } as never);
+    await useDocs.getState().open(P);
+    expect(docOf(P)).toMatchObject({ state: 'ready', text: 'kept', dirty: true, restored: true, disk: 'deleted' });
+    expect(await useDocs.getState().save(P)).toBe(true);
+    expect(api.writeFile).toHaveBeenCalledWith(expect.objectContaining({ path: P, content: 'kept' }));
+  });
+
+  it('keeps the error state when a missing file has no draft', async () => {
+    vi.mocked(api.readFile).mockRejectedValueOnce(new ApiError(404, 'Arquivo ou pasta não encontrado'));
+    await useDocs.getState().open(P);
+    expect(docOf(P)).toMatchObject({ state: 'error', error: 'Arquivo ou pasta não encontrado' });
+  });
+
+  it('discarding a draft of a deleted file removes the draft', async () => {
+    vi.mocked(api.readFile).mockRejectedValueOnce(new ApiError(404, 'not_found'));
+    vi.mocked(api.getDraft).mockResolvedValueOnce({ path: P, content: 'kept', baseMtime: 10, baseSize: 4 } as never);
+    await useDocs.getState().open(P);
+    vi.mocked(api.readFile).mockRejectedValueOnce(new ApiError(404, 'not_found'));
+    await useDocs.getState().discard(P);
+    expect(api.deleteDraft).toHaveBeenCalledWith(P);
+    expect(docOf(P)).toMatchObject({ state: 'error', dirty: false });
+  });
+
+  it('rechecks the disk when a cached document is opened again', async () => {
+    await useDocs.getState().open(P);
+    Object.assign(disk, { content: 'outside\n', mtime: 30, size: 8 });
+    await useDocs.getState().open(P);
+    await vi.waitFor(() => expect(docOf(P)!.text).toBe('outside\n'));
+  });
+
+  it('keeps a reveal requested before the document exists', async () => {
+    useDocs.getState().reveal(P, { line: 3, col: 2 });
+    await useDocs.getState().open(P);
+    expect(docOf(P)).toMatchObject({ state: 'ready', reveal: { line: 3, col: 2 } });
+  });
+
   it('discard reloads from disk and deletes the draft', async () => {
     await useDocs.getState().open(P);
     useDocs.getState().edit(P, 'zzz');

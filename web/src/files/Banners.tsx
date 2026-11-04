@@ -13,7 +13,12 @@ export function Banners({ doc, onCompare }: { doc: Doc; onCompare(): void }) {
           <button className="btn" onClick={() => void d.keepMine(doc.path)}>Manter o meu</button>
         </div>
       )}
-      {doc.disk === 'deleted' && <div className="band bad" role="alert"><span>Apagado no disco. Salvar (Ctrl+S) recria o arquivo.</span></div>}
+      {doc.disk === 'deleted' && (
+        <div className="band bad" role="alert">
+          <span>Apagado no disco. Salvar (Ctrl+S) recria o arquivo.</span>
+          {doc.restored && <button className="btn ghost" onClick={() => void d.discard(doc.path)}>Descartar</button>}
+        </div>
+      )}
       {doc.restored && doc.disk === 'same' && (
         <div className="band info">
           <span>Alterações não salvas restauradas.</span>

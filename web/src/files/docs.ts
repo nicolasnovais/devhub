@@ -43,6 +43,8 @@ type DocsStore = {
 };
 
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
+/** Positions asked for before the document exists: openFile runs before the tab mounts. */
+const pendingReveals = new Map<string, { line: number; col: number }>();
 const warnedFull = new Set<string>();
 const blank = (path: string): Doc => ({
   path, state: 'loading', error: null, text: '', saved: '', version: 0, base: { mtime: 0, size: 0 }, eol: 'lf', bom: false,
@@ -86,9 +88,16 @@ export const useDocs = create<DocsStore>((set, get) => {
     docs: {},
 
     async open(path) {
-      const existing = get().docs[keyOf(path)];
-      if (existing && existing.state !== 'error') return;
-      put(blank(path));
+      const k = keyOf(path);
+      const existing = get().docs[k];
+      if (existing && existing.state !== 'error') {
+        // Documents outlive their window, and the server reports nothing while no window watches them.
+        if (existing.state === 'ready') void get().onDisk({ root: '', paths: [existing.path] });
+        return;
+      }
+      const reveal = pendingReveals.get(k) ?? existing?.reveal ?? null;
+      pendingReveals.delete(k);
+      put({ ...blank(path), reveal });
       try {
         const t = await api.readFile(path);
         let draft = null;
@@ -106,7 +115,12 @@ export const useDocs = create<DocsStore>((set, get) => {
           put({ ...doc, text: draft.content, base: { mtime: draft.baseMtime, size: draft.baseSize }, saved: stale ? '\u0000' : t.content, dirty: true, restored: true, disk: stale ? 'changed' : 'same', diskText: stale ? t.content : null });
         } else put(doc);
       } catch (e) {
-        if (e instanceof ApiError && e.status === 415) patch(path, { state: 'binary' });
+        // A draft outlives its file: the edits come back, and saving recreates the file.
+        const orphan = e instanceof ApiError && e.status === 404 ? await api.getDraft(path).catch(() => null) : null;
+        if (orphan) {
+          const d = get().docs[k] ?? blank(path);
+          put({ ...d, state: 'ready', error: null, text: orphan.content, saved: '\u0000', version: d.version + 1, base: { mtime: orphan.baseMtime, size: orphan.baseSize }, dirty: true, restored: true, disk: 'deleted' });
+        } else if (e instanceof ApiError && e.status === 415) patch(path, { state: 'binary' });
         else patch(path, { state: 'error', error: errText(e) });
       }
     },
@@ -190,6 +204,10 @@ export const useDocs = create<DocsStore>((set, get) => {
 
     async discard(path) {
       await get().reload(path);
+      if (get().docs[keyOf(path)]?.disk !== 'deleted') return;
+      // reload keeps the draft of a missing file, but here the user chose to drop it.
+      await api.deleteDraft(path).catch(() => {});
+      patch(path, { state: 'error', error: 'Arquivo apagado no disco.', text: '', saved: '', dirty: false, restored: false, disk: 'same' });
     },
 
     async onDisk(c) {
@@ -234,7 +252,10 @@ export const useDocs = create<DocsStore>((set, get) => {
     },
 
     reveal(path, pos) {
-      patch(path, { reveal: pos });
+      const k = keyOf(path);
+      if (get().docs[k]) patch(path, { reveal: pos });
+      else if (pos) pendingReveals.set(k, pos);
+      else pendingReveals.delete(k);
     },
   };
 });

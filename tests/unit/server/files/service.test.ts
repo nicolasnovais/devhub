@@ -79,6 +79,83 @@ describe('files service', () => {
     expect(t.svc.index().map((s) => s.root)).toEqual(['C:\\Code']);
   });
 
+  it('rebuilds once for an ignored file and then leaves it alone', async () => {
+    const t = setup([root('C:\\Code')]);
+    t.svc.sync();
+    await vi.runAllTimersAsync();
+    t.listFiles.mockClear();
+    const wal = join('C:\\Code', 'app', 'src', 'x.db-wal');
+    t.kinds[wal] = 'file';
+    for (let i = 0; i < 3; i++) {
+      t.handles.get('C:\\Code')!.onEvent('app\\src\\x.db-wal');
+      await vi.advanceTimersByTimeAsync(150 + 1000);
+    }
+    expect(t.listFiles).toHaveBeenCalledTimes(1);
+  });
+
+  it('learns an ignored folder from its first new file', async () => {
+    const t = setup([root('C:\\Code')]);
+    t.svc.sync();
+    await vi.runAllTimersAsync();
+    t.listFiles.mockClear();
+    for (const name of ['a1.js', 'b2.js', 'c3.js']) {
+      t.kinds[join('C:\\Code', 'dist', name)] = 'file';
+      t.handles.get('C:\\Code')!.onEvent(`dist\\${name}`);
+      await vi.advanceTimersByTimeAsync(150 + 1000);
+    }
+    expect(t.listFiles).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not let a steady stream of events postpone a rebuild forever', async () => {
+    const t = setup([root('C:\\Code')]);
+    t.svc.sync();
+    await vi.runAllTimersAsync();
+    t.listFiles.mockClear();
+    for (let i = 0; i < 6; i++) {
+      const name = `n${i}.ts`;
+      t.kinds[join('C:\\Code', 'app', name)] = 'file';
+      t.handles.get('C:\\Code')!.onEvent(`app\\${name}`);
+      await vi.advanceTimersByTimeAsync(500);
+    }
+    expect(t.listFiles).toHaveBeenCalled();
+  });
+
+  it('rebuilds for a folder moved into the root, but not for a folder already indexed', async () => {
+    const t = setup([root('C:\\Code')]);
+    t.svc.sync();
+    await vi.runAllTimersAsync();
+    t.listFiles.mockClear();
+    const src = join('C:\\Code', 'app', 'src');
+    t.kinds[src] = 'dir';
+    t.handles.get('C:\\Code')!.onEvent('app\\src');
+    await vi.advanceTimersByTimeAsync(150 + 1000);
+    expect(t.listFiles).not.toHaveBeenCalled();
+    const restored = join('C:\\Code', 'restored');
+    t.kinds[restored] = 'dir';
+    t.files['C:\\Code'] = [...t.files['C:\\Code'], 'restored/deep/file.ts'];
+    t.handles.get('C:\\Code')!.onEvent('restored');
+    await vi.advanceTimersByTimeAsync(150 + 1000);
+    expect(t.listFiles).toHaveBeenCalledTimes(1);
+    expect(t.svc.names('file').hits[0].rel).toBe('restored/deep/file.ts');
+  });
+
+  it('still indexes a file created in an empty new folder', async () => {
+    const t = setup([root('C:\\Code')]);
+    t.svc.sync();
+    await vi.runAllTimersAsync();
+    t.listFiles.mockClear();
+    const dir = join('C:\\Code', 'fresh');
+    t.kinds[dir] = 'dir';
+    t.handles.get('C:\\Code')!.onEvent('fresh');
+    await vi.advanceTimersByTimeAsync(150 + 1000);
+    expect(t.listFiles).toHaveBeenCalledTimes(1);
+    t.kinds[join(dir, 'n.ts')] = 'file';
+    t.files['C:\\Code'].push('fresh/n.ts');
+    t.handles.get('C:\\Code')!.onEvent('fresh\\n.ts');
+    await vi.advanceTimersByTimeAsync(150 + 1000);
+    expect(t.listFiles).toHaveBeenCalledTimes(2);
+  });
+
   it('works without ripgrep: no index, names report partial', () => {
     const bus = createBus();
     const svc = createFilesService({ bus, getRoots: () => [root('C:\\Code')], listFiles: null, watch: () => ({ close() {} }) });

@@ -37,7 +37,7 @@ export function registerPtyRoutes(app: FastifyInstance, s: Services): void {
       return reply.code(400).send({ error: 'unknown_script' });
     }
     const wanted = b.cwd ?? project?.path ?? s.projects.state().roots.find((r) => r.ok)?.path;
-    let cwd = wanted ? await resolveAllowed(wanted, s.projects.allowedDirs()) : null;
+    let cwd = wanted ? await resolveAllowed(wanted, [...s.projects.allowedDirs(), ...(s.files?.service.allowed() ?? [])]) : null;
     // A script always runs in its own project folder: a differing cwd would run an unchecked package.json.
     if (cwd && b.script !== undefined && b.cwd !== undefined) {
       const proj = await realDir(project!.path);

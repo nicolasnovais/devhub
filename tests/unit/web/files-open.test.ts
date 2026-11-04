@@ -5,7 +5,7 @@ vi.mock('../../../web/src/lib/api.ts', () => ({ api: {} }));
 
 import { useDocs } from '../../../web/src/files/docs.ts';
 import { filesProps, openFile, openFolder, openSearch, rootFor } from '../../../web/src/files/open.ts';
-import { useFiles } from '../../../web/src/files/store.ts';
+import { onDiskChange, useFiles } from '../../../web/src/files/store.ts';
 import { resetWm, useWm } from '../../../web/src/wm/store.ts';
 
 beforeEach(() => {
@@ -34,8 +34,23 @@ describe('open helpers', () => {
   it('opens a file in a new Arquivos window, expanding its folders', () => {
     const id = openFile('C:\\Code\\app\\src\\lib\\a.ts', { line: 3, col: 2 });
     const p = filesProps(useWm.getState().wins[id]);
-    expect(p).toMatchObject({ root: 'C:\\Code\\app', active: 'C:\\Code\\app\\src\\lib\\a.ts', tabs: [{ path: 'C:\\Code\\app\\src\\lib\\a.ts', mode: 'preview' }] });
+    expect(p).toMatchObject({ root: 'C:\\Code\\app', active: 'C:\\Code\\app\\src\\lib\\a.ts', tabs: [{ path: 'C:\\Code\\app\\src\\lib\\a.ts', mode: 'source' }] });
     expect(p.expanded).toEqual(['C:\\Code\\app', 'C:\\Code\\app\\src', 'C:\\Code\\app\\src\\lib']);
+  });
+
+  it('shows the source when opening at a position, so the line can be revealed', () => {
+    const a = openFile('C:\\Code\\app\\README.md');
+    openFile('C:\\Code\\app\\README.md', { line: 9, col: 1 });
+    openFile('C:\\Code\\app\\b.md', { line: 2, col: 1 });
+    expect(filesProps(useWm.getState().wins[a]).tabs.map((t) => t.mode)).toEqual(['source', 'source']);
+  });
+
+  it('treats a reconnect as a full change of every indexed root', () => {
+    const seen: string[] = [];
+    const off = onDiskChange((c) => { if (c.full) seen.push(c.root); });
+    useFiles.getState().resend();
+    off();
+    expect(seen).toEqual(['C:\\Code']);
   });
 
   it('reuses the window and does not duplicate tabs', () => {

@@ -21,6 +21,7 @@ vi.mock('../../../web/src/lib/api.ts', async (orig) => {
     renameFile: vi.fn(async (path: string, name: string) => ({ path: `C:\\R\\${name}` })),
     trashFiles: vi.fn(async (paths: string[]) => ({ done: paths.map((p) => ({ from: p, to: null })), failed: [] })),
     createFile: vi.fn(async (path: string) => ({ path })),
+    moveFiles: vi.fn(async (paths: string[]) => ({ done: paths.map((p) => ({ from: p, to: p })), failed: [] })),
     createNotification: vi.fn(async (n: object) => ({ id: crypto.randomUUID(), read: false, createdAt: '', ...n })),
   },
   };
@@ -72,6 +73,32 @@ describe('FilesApp', () => {
     expect(filesProps(useWm.getState().wins[win]).active).toBe('C:\\R\\src\\a.ts');
     expect(within(screen.getByTestId('files-tabs')).getByText('a.ts')).toBeTruthy();
     expect((await screen.findByTestId('file-text')).textContent).toBe('hello');
+  });
+
+  it('rereads a folder each time it is expanded', async () => {
+    render(<FilesApp winId={win} />);
+    await settle();
+    fireEvent.click(screen.getByText('src'));
+    await settle();
+    fireEvent.click(screen.getByText('src'));
+    await settle();
+    const before = tree['C:\\R\\src'];
+    tree['C:\\R\\src'] = [...before, entry('C:\\R\\src', 'new.ts')];
+    fireEvent.click(screen.getByText('src'));
+    await settle();
+    tree['C:\\R\\src'] = before;
+    expect(screen.getByText('new.ts')).toBeTruthy();
+  });
+
+  it('dropping on a file moves into the folder of that file, not the root', async () => {
+    render(<FilesApp winId={win} />);
+    await settle();
+    fireEvent.click(screen.getByText('src'));
+    await settle();
+    const row = screen.getByText('a.ts').closest('[data-testid="tree-row"]')!;
+    fireEvent.drop(row, { dataTransfer: { types: ['application/x-devhub-paths'], getData: () => JSON.stringify(['C:\\R\\README.md']) } });
+    await settle();
+    expect(api.moveFiles).toHaveBeenCalledWith(['C:\\R\\README.md'], 'C:\\R\\src');
   });
 
   it('renames with F2 and trashes with Del', async () => {

@@ -18,14 +18,18 @@ export async function rgBinary(): Promise<{ path: string | null; error: string |
   }
 }
 
+// rg gets absolute roots and no cwd, so a glob with a slash would otherwise anchor to the server's folder.
+const anyDepth = (g: string) => (!g.includes('/') || g.startsWith('**/') ? g : `**/${g.replace(/^\/+/, '')}`);
+
 export function searchArgs(q: SearchQuery, roots: string[]): string[] {
-  const a = ['--json', '--max-filesize', '5M', '--max-count', '200', '--hidden', '--glob', '!.git'];
+  const a = ['--json', '--max-filesize', '5M', '--max-count', '200', '--hidden'];
   if (!q.regex) a.push('-F');
   a.push(q.caseSensitive ? '-s' : '-i');
   if (q.wholeWord) a.push('-w');
-  for (const g of q.include ?? []) a.push('--glob', g);
-  for (const g of q.exclude ?? []) a.push('--glob', `!${g}`);
-  a.push('-e', q.query, '--', ...roots);
+  for (const g of q.include ?? []) a.push('--glob', anyDepth(g));
+  for (const g of q.exclude ?? []) a.push('--glob', `!${anyDepth(g)}`);
+  // Last, because a later glob wins: an include of "*" must not bring .git back.
+  a.push('--glob', '!.git', '-e', q.query, '--', ...roots);
   return a;
 }
 
@@ -43,7 +47,17 @@ export function parseRgLine(line: string): SearchMatch | null {
   const d = msg.data;
   const raw = textOf(d.lines).replace(/\r?\n$/, '');
   const bytes = Buffer.from(raw, 'utf8');
-  const toChar = (b: number) => bytes.subarray(0, Math.min(b, bytes.length)).toString('utf8').length;
+  // Submatches arrive in order, so each byte is decoded once. A minified line can hold 100k matches.
+  let bytePos = 0;
+  let charPos = 0;
+  const toChar = (b: number) => {
+    const end = Math.min(b, bytes.length);
+    if (end > bytePos) {
+      charPos += bytes.subarray(bytePos, end).toString('utf8').length;
+      bytePos = end;
+    }
+    return charPos;
+  };
   let ranges = (d.submatches ?? []).map((s): [number, number] => [toChar(s.start), toChar(s.end)]);
   const col = (ranges[0]?.[0] ?? 0) + 1;
   let text = raw;

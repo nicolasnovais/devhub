@@ -92,5 +92,7 @@ export const useFiles = create<FilesStore>((set, get) => ({
   },
   resend() {
     sender?.(message());
+    // Events sent while the channel was down are lost, so every indexed root counts as changed.
+    for (const r of get().info?.roots ?? []) if (r.indexed) get().changed({ root: r.path, paths: [], full: true });
   },
 }));

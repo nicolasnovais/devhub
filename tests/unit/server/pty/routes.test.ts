@@ -29,7 +29,7 @@ let app: FastifyInstance;
 let db: Db;
 let manager: PtyManager;
 let procs: (PtyProcess & { emit(d: string): void; exit(c: number): void; written: string[] })[];
-async function make(o: { manager?: PtyManager | null; error?: string | null; max?: number } = {}) {
+async function make(o: { manager?: PtyManager | null; error?: string | null; max?: number; fileRoots?: string[] } = {}) {
   db = openDb(':memory:');
   const bus = createBus();
   procs = [];
@@ -51,6 +51,7 @@ async function make(o: { manager?: PtyManager | null; error?: string | null; max
   const services: Services = {
     projects, settings: () => repo.getSettings(db), openExternal: async () => 'ok', onSettings: () => {},
     pty: { manager: o.manager === undefined ? manager : o.manager, error: o.error ?? null, shells: SHELLS },
+    ...(o.fileRoots ? { files: { service: { allowed: () => o.fileRoots!, roots: () => [], index: () => [], indexedRoots: () => [], sync() {}, stop() {} } as never, trash: {} as never, marks: {} as never, rg: null, rgError: null } } : {}),
   };
   app = await buildApp({ db, bus, token: TOKEN, allowedOrigins: ALLOWED_ORIGINS, version: '0.1.0', dataDir: '.', checkAutostart: async () => false, services });
   await app.ready();
@@ -59,6 +60,16 @@ afterEach(() => app.close());
 
 const call = (method: 'GET' | 'POST' | 'DELETE', url: string, payload?: unknown) => app.inject({ method, url, headers, payload: payload as object });
 const alpha = () => join(root, 'alpha');
+
+describe('/api/pty with extra file roots', () => {
+  it('opens a terminal inside an extra root', async () => {
+    const extra = join(base, 'notas');
+    mkdirSync(extra, { recursive: true });
+    await make({ fileRoots: [extra] });
+    expect((await call('POST', '/api/pty', { cwd: extra })).statusCode).toBe(201);
+    expect((await call('POST', '/api/pty', { cwd: base })).json().error).toBe('cwd_not_allowed');
+  });
+});
 
 describe('/api/pty', () => {
   beforeEach(() => make());

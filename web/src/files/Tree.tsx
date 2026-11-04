@@ -34,10 +34,12 @@ export function Tree(p: TreeProps) {
   const expandedKeys = useMemo(() => new Set(p.expanded.map(keyOf)), [p.expanded]);
   const selectedKeys = useMemo(() => new Set(p.selected.map(keyOf)), [p.selected]);
 
-  // Load the root and every expanded folder that is not cached yet.
+  // Collapsed folders get no change events, so a folder is reread each time it enters the expanded set.
+  const shown = useRef(new Set<string>());
   useEffect(() => {
     const want = [p.root, ...p.expanded.filter((d) => isUnder(d, p.root))];
-    for (const d of want) if (!useFiles.getState().dirs[keyOf(d)]) void useFiles.getState().loadDir(d);
+    for (const d of want) if (!shown.current.has(keyOf(d))) void useFiles.getState().loadDir(d);
+    shown.current = new Set(want.map(keyOf));
   }, [p.root, p.expanded]);
 
   // Close the context menu on any mousedown outside it.
@@ -202,7 +204,7 @@ export function Tree(p: TreeProps) {
                 onDragStart={(e) => startDrag(e, entry)}
                 onDragOver={(e) => { if (entry.dir && e.dataTransfer.types.includes(DRAG_TYPE)) { e.preventDefault(); e.stopPropagation(); setDropOn(k); } }}
                 onDragLeave={() => setDropOn((d) => (d === k ? null : d))}
-                onDrop={(e) => { if (entry.dir) { e.stopPropagation(); drop(e, entry.path); } }}
+                onDrop={(e) => { e.stopPropagation(); drop(e, entry.dir ? entry.path : parentOf(entry.path)); }}
                 onClick={(e) => { e.stopPropagation(); click(e, entry); }}
                 onContextMenu={(e) => openMenu(e, entry)}
               >
