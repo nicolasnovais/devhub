@@ -12,6 +12,8 @@ import { createTrash } from './files/trash.ts';
 import { createPoller } from './deploy/poller.ts';
 import { createTokenStore } from './deploy/secrets.ts';
 import { createVercel } from './deploy/vercel.ts';
+import { createEngine } from './gamification/engine.ts';
+import { readCommits } from './gamification/scan.ts';
 import { createGitService } from './git/service.ts';
 import { createKeepAwake, type KeepAwake } from './keepawake.ts';
 import { createOpener } from './projects/external.ts';
@@ -119,12 +121,13 @@ if (db) {
       reg.refresh().catch((err) => console.error('DEVHUB: falha ao reler os projetos', err));
     },
   });
+  const deployLinks = () => repo.listDeployLinks(store);
   let deploy: DeployServices;
   try {
     const tokens = createTokenStore({ file: join(dataDir, 'vercel-token.bin') });
     const makeClient = (token: string) => createVercel({ token });
     const poller = createPoller({
-      links: () => repo.listDeployLinks(store),
+      links: deployLinks,
       client: async () => {
         const t = await tokens.get();
         return t ? makeClient(t) : null;
@@ -140,6 +143,18 @@ if (db) {
     console.error(`DEVHUB: deploy indisponível: ${error}`);
     deploy = { error } as DeployServices;
   }
+  const poller = deploy.poller;
+  const gamification = createEngine({
+    db: store,
+    emit: bus.emit,
+    on: bus.on,
+    projects: () => reg.state().projects,
+    settings,
+    deployments: () => (poller ? deployLinks().flatMap((l) => poller.info(l.projectPath).deployments.map((deployment) => ({ path: l.projectPath, deployment }))) : []),
+    notify: (kind, title, body) => bus.emit({ type: 'notification', data: repo.createNotification(store, { kind, title, body }) }),
+    readCommits,
+  });
+  stops.push(gamification.start());
   let lastRoots = JSON.stringify(effectiveRoots(settings()));
   let lastFileRoots = JSON.stringify(settings().fileRoots);
   services = {
@@ -164,6 +179,7 @@ if (db) {
     files: { service: filesSvc, trash: createTrash(), marks: createGitMarks(), rg: rg.path, rgError: rg.error },
     git: gitSvc,
     deploy,
+    gamification,
   };
 }
 

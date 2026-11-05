@@ -4,6 +4,7 @@ import type { Trash } from './files/trash.ts';
 import type { Poller } from './deploy/poller.ts';
 import type { TokenStore } from './deploy/secrets.ts';
 import type { VercelClient } from './deploy/vercel.ts';
+import type { Engine } from './gamification/engine.ts';
 import type { GitService } from './git/service.ts';
 import type { GitMarksReader } from './projects/git.ts';
 import type { ProjectRegistry } from './projects/registry.ts';
@@ -43,4 +44,5 @@ export type Services = {
   files?: FilesServices;
   git?: GitService;
   deploy?: DeployServices;
+  gamification?: Engine;
 };
