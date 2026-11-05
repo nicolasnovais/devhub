@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { classifyPush, confirmed, hasDeploySignal } from '../../../../server/git/guard.ts';
 
-const base = { projectName: 'varzeapro', productionBranch: 'main' };
+const base = { projectName: 'varzeapro', linkBranch: null, remoteDefault: 'main' };
 
 describe('classifyPush', () => {
   it('is production only when a deploy signal exists and the target is the production branch', () => {
@@ -12,6 +12,20 @@ describe('classifyPush', () => {
     expect(classifyPush({ ...base, target: 'dev', deploySignal: true }).level).toBe('preview');
     expect(classifyPush({ ...base, target: 'main', deploySignal: false }).level).toBe('normal');
     expect(classifyPush({ ...base, target: 'dev', deploySignal: false }).level).toBe('normal');
+  });
+
+  it('protects both the linked branch and the remote default', () => {
+    const linked = { ...base, linkBranch: 'release', deploySignal: true };
+    expect(classifyPush({ ...linked, target: 'release' })).toMatchObject({ level: 'production', productionBranch: 'release' });
+    expect(classifyPush({ ...linked, target: 'main' }).level).toBe('production');
+    expect(classifyPush({ ...linked, target: 'dev' }).level).toBe('preview');
+  });
+
+  it('fails closed when the remote default is unknown', () => {
+    for (const linkBranch of [null, 'release']) {
+      expect(classifyPush({ ...base, linkBranch, remoteDefault: null, target: 'dev', deploySignal: true })).toMatchObject({ level: 'production', productionBranch: 'dev' });
+    }
+    expect(classifyPush({ ...base, remoteDefault: null, target: 'dev', deploySignal: false }).level).toBe('normal');
   });
 });
 

@@ -54,6 +54,23 @@ describe('pushPreview', () => {
   });
 });
 
+describe('pushPreview binding', () => {
+  it('names the full HEAD and counts every outgoing commit', async () => {
+    localCommit('n1');
+    localCommit('n2');
+    expect(await pushPreview(r.dir, opts)).toMatchObject({ head: r.sh('rev-parse', 'HEAD').trim(), total: 2 });
+  });
+
+  it('counts past the 200 listed commits', async () => {
+    const parent = r.sh('rev-parse', 'HEAD').trim();
+    const stream = Array.from({ length: 205 }, (_, i) => `commit refs/heads/main\ncommitter T <t@t.t> ${2_000_000_000 + i} +0000\ndata 1\nx\n${i ? '' : `from ${parent}\n`}\n`).join('');
+    execFileSync('git', ['fast-import', '--quiet'], { cwd: r.dir, input: stream });
+    const p = await pushPreview(r.dir, opts);
+    expect(p.commits).toHaveLength(200);
+    expect(p.total).toBe(205);
+  });
+});
+
 describe('push and pull', () => {
   it('pushes to the classified target and reports progress', async () => {
     localCommit('n1');
@@ -75,6 +92,11 @@ describe('push and pull', () => {
     localCommit('n1');
     await expect(push(r.dir, await pushPreview(r.dir, opts), () => {})).rejects.toMatchObject({ kind: 'rejected' });
     expect(execFileSync('git', ['log', '--format=%s', 'main'], { cwd: r.remote, encoding: 'utf8' })).toContain('remote');
+  });
+
+  it('explains a pull on a branch without upstream', async () => {
+    r.sh('switch', '-q', '-c', 'feat');
+    await expect(pull(r.dir, () => {})).rejects.toMatchObject({ kind: 'failed', message: 'Esta branch não tem upstream. Faça Push primeiro.' });
   });
 
   it('fast-forwards a pull and refuses a diverged one', async () => {
@@ -126,13 +148,34 @@ describe('guard hardening', () => {
     expect((await pushPreview(r.dir, opts)).guard).toMatchObject({ level: 'preview', productionBranch: 'master' });
   });
 
-  it('treats master as production when the default branch is unknown', async () => {
-    r.sh('push', '-q', 'origin', 'main:master');
+  it('treats every target as production when the remote has no usable HEAD', async () => {
     execFileSync('git', ['symbolic-ref', 'HEAD', 'refs/heads/nothing'], { cwd: r.remote });
     r.write('vercel.json', '{}');
-    r.sh('fetch', '-q');
-    r.sh('switch', '-q', '-c', 'master', '--track', 'origin/master');
-    expect((await pushPreview(r.dir, opts)).guard).toMatchObject({ level: 'production', productionBranch: 'master' });
+    r.sh('switch', '-q', '-c', 'feat');
+    expect((await pushPreview(r.dir, opts)).guard).toMatchObject({ level: 'production', productionBranch: 'feat' });
+  });
+
+  it('treats every target as production when ls-remote and the cache both fail, even with a link', async () => {
+    r.write('vercel.json', '{}');
+    r.sh('remote', 'set-url', 'origin', join(r.base, 'gone.git'));
+    r.sh('switch', '-q', '-c', 'feat');
+    expect(() => r.sh('symbolic-ref', '-q', 'refs/remotes/origin/HEAD')).toThrow();
+    expect((await pushPreview(r.dir, opts)).guard).toMatchObject({ level: 'production', productionBranch: 'feat' });
+    const linked = { projectName: 'work', link: { productionBranch: 'main', vercelProjectId: 'p' } };
+    expect((await pushPreview(r.dir, linked)).guard).toMatchObject({ level: 'production', productionBranch: 'feat' });
+  });
+
+  it('uses the cached default when ls-remote fails', async () => {
+    r.write('vercel.json', '{}');
+    r.sh('remote', 'set-head', 'origin', 'main');
+    r.sh('remote', 'set-url', 'origin', join(r.base, 'gone.git'));
+    r.sh('switch', '-q', '-c', 'feat');
+    expect((await pushPreview(r.dir, opts)).guard).toMatchObject({ level: 'preview', productionBranch: 'main' });
+  });
+
+  it('keeps the remote default as production when the link names another branch', async () => {
+    const p = await pushPreview(r.dir, { projectName: 'work', link: { productionBranch: 'release', vercelProjectId: 'p' } });
+    expect(p).toMatchObject({ target: 'main', guard: { level: 'production' } });
   });
 
   it('survives an upstream deleted on the remote', async () => {

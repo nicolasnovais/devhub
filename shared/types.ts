@@ -246,7 +246,8 @@ export type GitCommitDetail = { commit: GitCommit; patch: string; truncated: boo
 export type GitBranch = { name: string; remote: boolean; current: boolean; upstream: string | null; date: number };
 export type PushLevel = 'normal' | 'preview' | 'production';
 export type PushGuard = { level: PushLevel; projectName: string; productionBranch: string };
-export type PushPreview = { remote: string; branch: string; target: string; setUpstream: boolean; commits: GitCommit[]; guard: PushGuard };
+/** `commits` stops at 200; `total` counts them all. `head` is the full sha the preview was made for. */
+export type PushPreview = { remote: string; branch: string; target: string; head: string; setUpstream: boolean; commits: GitCommit[]; total: number; guard: PushGuard };
 export type GitOutput = { output: string };
 
 export type DeployLink = {

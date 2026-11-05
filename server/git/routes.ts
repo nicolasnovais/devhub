@@ -51,10 +51,12 @@ export function registerGitRoutes(app: FastifyInstance, s: Services): void {
   app.post<{ Body: { path: string; message: string } }>('/api/git/commit', { schema: { body: body(['message'], { message: { type: 'string', minLength: 1, maxLength: 20000 } }) } }, (req, reply) =>
     guarded(reply, req.body.path, (p) => g.write(p.path, async () => ({ output: await ops.commit(p.path, req.body.message) }))));
 
-  app.post<{ Body: { path: string; confirmName?: string } }>('/api/git/push', { schema: { body: body([], { confirmName: { type: 'string', maxLength: 260 } }) } }, (req, reply) =>
+  const shown = { type: 'string', minLength: 1, maxLength: 260 } as const;
+  app.post<{ Body: { path: string; confirmName?: string } & ops.PushExpected }>('/api/git/push', { schema: { body: body([], { confirmName: { type: 'string', maxLength: 260 }, expectedBranch: shown, expectedTarget: shown, expectedHead: shown }) } }, (req, reply) =>
     guarded(reply, req.body.path, (p) => g.write(p.path, async () => {
       // Classified again here, under the lock: the dialog is a convenience, this is the lock.
       const preview = await ops.pushPreview(p.path, { projectName: p.name, link: g.link(p.path) });
+      ops.assertAsShown(preview, req.body);
       if (!confirmed(preview.guard, req.body.confirmName)) {
         reply.code(428);
         return { error: 'confirm_required', message: 'Digite o nome do projeto para publicar em produção.', guard: preview.guard };

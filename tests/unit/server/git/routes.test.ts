@@ -91,6 +91,76 @@ describe('git routes', () => {
     expect(r.sh('ls-remote', 'origin', 'main')).not.toBe(before);
   });
 
+  describe('push binding', () => {
+    type Shown = { branch: string; target: string; head: string };
+    const shown = async (): Promise<Shown> => (await get(`/api/git/push-preview?path=${q(r.dir)}`)).json();
+    const bound = (p: Shown) => ({ path: r.dir, expectedBranch: p.branch, expectedTarget: p.target, expectedHead: p.head });
+    const commit = (name: string) => {
+      r.write(name, 'x\n');
+      r.sh('add', '-A');
+      r.sh('commit', '-qm', name);
+    };
+    const refused = { error: 'stale', message: 'O que vai sair mudou. Abra o push de novo.' };
+
+    it('answers 409 when HEAD moved after the preview, with an unchanged remote', async () => {
+      commit('n1');
+      const p = await shown();
+      commit('n2');
+      const before = r.sh('ls-remote', 'origin');
+      const res = await post('/api/git/push', bound(p));
+      expect(res.statusCode).toBe(409);
+      expect(res.json()).toMatchObject(refused);
+      expect(r.sh('ls-remote', 'origin')).toBe(before);
+    });
+
+    it('answers 409 when the branch changed after the preview', async () => {
+      commit('n1');
+      const p = await shown();
+      r.sh('switch', '-q', '-c', 'other');
+      const before = r.sh('ls-remote', 'origin');
+      const res = await post('/api/git/push', bound(p));
+      expect(res.statusCode).toBe(409);
+      expect(res.json()).toMatchObject(refused);
+      expect(r.sh('ls-remote', 'origin')).toBe(before);
+    });
+
+    it('answers 409 when the target changed after the preview', async () => {
+      commit('n1');
+      const p = await shown();
+      const res = await post('/api/git/push', { ...bound(p), expectedTarget: 'elsewhere' });
+      expect(res.statusCode).toBe(409);
+      expect(res.json()).toMatchObject(refused);
+    });
+
+    it('checks each provided value and pushes when they match', async () => {
+      commit('n1');
+      const p = await shown();
+      expect((await post('/api/git/push', { path: r.dir, expectedHead: 'f'.repeat(40) })).statusCode).toBe(409);
+      expect((await post('/api/git/push', bound(p))).statusCode).toBe(200);
+      expect(r.sh('ls-remote', 'origin', 'main')).toContain(p.head);
+    });
+
+    it('still asks for the project name when the binding matches', async () => {
+      r.write('vercel.json', '{}');
+      commit('n1');
+      const p = await shown();
+      const before = r.sh('ls-remote', 'origin');
+      expect((await post('/api/git/push', bound(p))).statusCode).toBe(428);
+      expect(r.sh('ls-remote', 'origin')).toBe(before);
+      expect((await post('/api/git/push', { ...bound(p), confirmName: 'work' })).statusCode).toBe(200);
+    });
+  });
+
+  it('answers 409 for a hunk of a renamed file', async () => {
+    r.sh('mv', 'a.txt', 'b.txt');
+    r.write('b.txt', 'edited\n' + r.sh('show', ':b.txt'));
+    const d = (await get(`/api/git/diff?path=${q(r.dir)}&file=b.txt&staged=false`)).json();
+    expect(d.wholeOnly).toBe(true);
+    const res = await post('/api/git/stage-hunk', { path: r.dir, file: 'b.txt', hunk: 0, diffHash: d.diffHash });
+    expect(res.statusCode).toBe(409);
+    expect(res.json().error).toBe('stale');
+  });
+
   it('serves diff, log, show, branches and preview', async () => {
     r.write('a.txt', 'z\n');
     expect((await get(`/api/git/diff?path=${q(r.dir)}&file=a.txt&staged=false`)).json().file).toBe('a.txt');

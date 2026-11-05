@@ -53,6 +53,45 @@ describe('readers', () => {
     expect(await readDiff(r.dir, 'big.txt', false)).toMatchObject({ tooLarge: true, wholeOnly: true, newText: '' });
   });
 
+  it('caps staged blobs at 1 MB even when the diff is small', async () => {
+    const big = 'line\n'.repeat(250_000);
+    r.write('big.txt', big);
+    r.sh('add', '-A');
+    r.sh('commit', '-qm', 'big');
+    r.write('big.txt', 'edit\n' + big.slice(5));
+    r.sh('add', '-A');
+    expect(await readDiff(r.dir, 'big.txt', true)).toMatchObject({ tooLarge: true, wholeOnly: true, oldText: '', newText: '', hunks: [] });
+  });
+
+  it('shows a staged rename as whole-only with the old text', async () => {
+    r.sh('mv', 'a.txt', 'b.txt');
+    const d = await readDiff(r.dir, 'b.txt', true);
+    expect(d.wholeOnly).toBe(true);
+    expect(d.hunks).toEqual([]);
+    expect(d.oldText.startsWith('line 0')).toBe(true);
+    expect(d.newText).toBe(d.oldText);
+  });
+
+  it('shows a renamed and edited file as whole-only on both sides', async () => {
+    r.sh('mv', 'a.txt', 'b.txt');
+    const text = r.sh('show', ':b.txt');
+    r.write('b.txt', 'edited\n' + text);
+    const staged = await readDiff(r.dir, 'b.txt', true);
+    expect(staged).toMatchObject({ wholeOnly: true, oldText: text, newText: text });
+    const unstaged = await readDiff(r.dir, 'b.txt', false);
+    expect(unstaged).toMatchObject({ wholeOnly: true, oldText: text, newText: 'edited\n' + text });
+  });
+
+  it('shows a staged copy as whole-only with the source text', async () => {
+    const text = r.sh('show', 'HEAD:a.txt');
+    r.sh('config', 'status.renames', 'copies');
+    r.write('c.txt', text);
+    r.write('a.txt', 'changed\n' + text);
+    r.sh('add', '-A');
+    expect((await readStatus(r.dir)).staged.find((f) => f.path === 'c.txt')?.status).toBe('C');
+    expect(await readDiff(r.dir, 'c.txt', true)).toMatchObject({ wholeOnly: true, oldText: text, newText: text });
+  });
+
   it('pages the log and shows a commit', async () => {
     const [c] = await readLog(r.dir, 0);
     expect(c.subject).toBe('first');

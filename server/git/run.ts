@@ -19,6 +19,7 @@ const RULES: [RegExp, GitErrorKind, string][] = [
   [/non-fast-forward|fetch first|\[rejected\]|\[remote rejected\]/, 'rejected', 'O remoto tem commits que você não tem. Faça Pull antes.'],
   [/Not possible to fast-forward|diverging branches|have diverged/i, 'diverged', 'Os históricos divergiram. Resolva no terminal do projeto.'],
   [/would be overwritten|Please commit your changes or stash/, 'dirty', 'O git recusou por causa de alterações locais. Nada mudou.'],
+  [/There is no tracking information/, 'failed', 'Esta branch não tem upstream. Faça Push primeiro.'],
 ];
 
 export function classify(stderr: string): GitError {

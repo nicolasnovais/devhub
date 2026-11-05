@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { lstat, readFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
-import type { GitBranch, GitCommit, GitCommitDetail, GitDiff, GitOperation, GitStatus, PushPreview } from '../../shared/types.ts';
+import type { GitBranch, GitCommit, GitCommitDetail, GitDiff, GitFile, GitOperation, GitStatus, PushPreview } from '../../shared/types.ts';
 import { classifyPush, hasDeploySignal } from './guard.ts';
 import { BRANCH_FORMAT, LOG_FORMAT, parseBranches, parseDiff, parseLog, parseStatusZ, patchFor } from './parse.ts';
 import { git, GitError, safeFile } from './run.ts';
@@ -37,11 +37,23 @@ export async function readStatus(path: string): Promise<GitStatus> {
 
 /** The raw diff, byte-exact (latin1), so a hunk patch applies even to non-UTF-8 files. */
 export const rawDiff = (path: string, file: string, staged: boolean): Promise<string> =>
-  git(path, ['--literal-pathspecs', ...quiet, 'diff', '--no-color', '--no-ext-diff', '-U3', ...(staged ? ['--cached'] : []), '--', file], { encoding: 'latin1' });
+  git(path, ['--literal-pathspecs', ...quiet, 'diff', '--no-color', '--no-ext-diff', '--no-textconv', '--src-prefix=a/', '--dst-prefix=b/', '-U3', ...(staged ? ['--cached'] : []), '--', file], { encoding: 'latin1' });
 
 export const hashDiff = sha;
 
-const blob = (path: string, rev: string) => git(path, ['show', rev]).catch(() => '');
+/** Null when the blob passes the 1 MB cap. A missing blob reads as empty. */
+async function blob(path: string, rev: string): Promise<string | null> {
+  const size = Number(await git(path, ['cat-file', '-s', rev]).catch(() => '0'));
+  if (size > MAX_TEXT) return null;
+  return size ? git(path, ['show', rev]).catch(() => '') : '';
+}
+
+/** The rename or copy entries of a file. `-- file` hides them from the diff, so only status knows. */
+async function movedEntries(path: string, file: string): Promise<{ staged: GitFile | null; unstaged: GitFile | null }> {
+  const s = parseStatusZ(await git(path, [...quiet, 'status', '--porcelain=v2', '-z', '--untracked-files=no']));
+  const find = (list: GitFile[]) => list.find((f) => f.path === file && (f.status === 'R' || f.status === 'C')) ?? null;
+  return { staged: find(s.staged), unstaged: find(s.unstaged) };
+}
 
 async function worktreeText(path: string, file: string): Promise<{ text: string; binary: boolean; tooLarge: boolean }> {
   const full = join(path, file);
@@ -55,19 +67,25 @@ async function worktreeText(path: string, file: string): Promise<{ text: string;
 
 export async function readDiff(path: string, fileIn: string, staged: boolean): Promise<GitDiff> {
   const file = safeFile(fileIn);
-  const raw = await rawDiff(path, file, staged);
+  const [raw, moved] = await Promise.all([rawDiff(path, file, staged), movedEntries(path, file)]);
   const d = parseDiff(raw);
   const base = { file, staged, diffHash: raw ? sha(raw) : '' };
   const empty = { oldText: '', newText: '', hunks: [] };
+  const tooLarge = { ...base, ...empty, binary: false, tooLarge: true, wholeOnly: true };
   if (d.binary) return { ...base, ...empty, binary: true, tooLarge: false, wholeOnly: true };
-  if (raw.length > MAX_TEXT) return { ...base, ...empty, binary: false, tooLarge: true, wholeOnly: true };
-  const hunks = d.hunks.map((h, index) => ({ index, header: h.header }));
-  const oldText = await blob(path, staged ? `HEAD:${file}` : `:${file}`);
+  if (raw.length > MAX_TEXT) return tooLarge;
+  const source = (staged ? moved.staged : moved.unstaged)?.oldPath ?? file;
+  const oldText = await blob(path, staged ? `HEAD:${source}` : `:${source}`);
+  if (oldText === null) return tooLarge;
+  const whole = d.rename || !!moved.staged || !!moved.unstaged;
+  const hunks = whole ? [] : d.hunks.map((h, index) => ({ index, header: h.header }));
   if (staged) {
-    return { ...base, binary: false, tooLarge: false, wholeOnly: d.rename || !hunks.length, oldText, newText: await blob(path, `:${file}`), hunks };
+    const newText = await blob(path, `:${file}`);
+    if (newText === null) return tooLarge;
+    return { ...base, binary: false, tooLarge: false, wholeOnly: !hunks.length, oldText, newText, hunks };
   }
   const w = await worktreeText(path, file);
-  return { ...base, binary: w.binary, tooLarge: w.tooLarge, wholeOnly: d.rename || !hunks.length || w.binary || w.tooLarge, oldText, newText: w.text, hunks: w.binary || w.tooLarge ? [] : hunks };
+  return { ...base, binary: w.binary, tooLarge: w.tooLarge, wholeOnly: !hunks.length || w.binary || w.tooLarge, oldText, newText: w.text, hunks: w.binary || w.tooLarge ? [] : hunks };
 }
 
 export async function readLog(path: string, skip: number): Promise<GitCommit[]> {
@@ -106,6 +124,8 @@ export async function unstage(path: string, files: string[]): Promise<void> {
 
 async function applyHunk(path: string, fileIn: string, hunk: number, diffHash: string, staged: boolean): Promise<void> {
   const file = safeFile(fileIn);
+  const moved = await movedEntries(path, file);
+  if (moved.staged || moved.unstaged) throw new GitError('stale', 'Arquivo renomeado: só stage inteiro. O diff foi recarregado.');
   const raw = await rawDiff(path, file, staged);
   if (hashDiff(raw) !== diffHash) throw new GitError('stale', 'O arquivo mudou. O diff foi recarregado.');
   const parsed = parseDiff(raw);
@@ -146,8 +166,14 @@ export async function switchBranch(path: string, name: string): Promise<void> {
   await checkBranchName(path, name);
   const remotes = (await git(path, ['remote'])).split(/\r?\n/).filter(Boolean);
   const remote = remotes.find((r) => name.startsWith(`${r}/`));
-  if (remote) await git(path, ['switch', '--track', name], { timeoutMs: WRITE });
-  else await git(path, ['switch', name], { timeoutMs: WRITE });
+  if (!remote) {
+    await git(path, ['switch', name], { timeoutMs: WRITE });
+    return;
+  }
+  const local = name.slice(remote.length + 1);
+  await checkBranchName(path, local);
+  const exists = await git(path, ['show-ref', '--verify', '-q', `refs/heads/${local}`]).then(() => true, () => false);
+  await git(path, exists ? ['switch', local] : ['switch', '--track', name], { timeoutMs: WRITE });
 }
 
 type PushLink = { productionBranch: string | null; vercelProjectId: string | null } | null;
@@ -180,11 +206,24 @@ export async function pushPreview(path: string, o: { projectName: string; link: 
   const tracking = `refs/remotes/${remote}/${target}`;
   const resolves = up ? (await git(path, ['rev-parse', '--verify', '-q', tracking]).catch(() => '')).trim() !== '' : false;
   const range = resolves ? [`${tracking}..HEAD`] : ['HEAD', '--not', '--remotes'];
-  const commits = parseLog(await git(path, [...quiet, 'log', `--format=${LOG_FORMAT}`, '-n', '200', ...range]));
-  const known = o.link?.productionBranch || (await defaultBranch(path, remote));
-  const productionBranch = known || (target === 'main' || target === 'master' ? target : 'main');
-  const guard = classifyPush({ projectName: o.projectName, target, productionBranch, deploySignal: hasDeploySignal(path, !!o.link?.vercelProjectId) });
-  return { remote, branch: s.branch, target, setUpstream: !up, commits, guard };
+  const [log, total, head, remoteDefault] = await Promise.all([
+    git(path, [...quiet, 'log', `--format=${LOG_FORMAT}`, '-n', '200', ...range]),
+    git(path, [...quiet, 'rev-list', '--count', ...range]),
+    git(path, ['rev-parse', 'HEAD']),
+    defaultBranch(path, remote),
+  ]);
+  const guard = classifyPush({ projectName: o.projectName, target, remoteDefault, linkBranch: o.link?.productionBranch ?? null, deploySignal: hasDeploySignal(path, !!o.link?.vercelProjectId) });
+  return { remote, branch: s.branch, target, head: head.trim(), setUpstream: !up, commits: parseLog(log), total: Number(total), guard };
+}
+
+export type PushExpected = { expectedBranch?: string; expectedTarget?: string; expectedHead?: string };
+
+/** The push must send what the dialog showed. A value left out is not checked. */
+export function assertAsShown(p: PushPreview, e: PushExpected): void {
+  const differs = (shown: string | undefined, now: string) => shown !== undefined && shown !== now;
+  if (differs(e.expectedBranch, p.branch) || differs(e.expectedTarget, p.target) || differs(e.expectedHead, p.head)) {
+    throw new GitError('stale', 'O que vai sair mudou. Abra o push de novo.');
+  }
 }
 
 export const push = (path: string, p: PushPreview, onLine: (l: string) => void): Promise<string> =>

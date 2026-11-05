@@ -1,7 +1,7 @@
 import { chmodSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { commit, createBranch, readDiff, readStatus, stage, stageHunk, switchBranch, unstage, unstageHunk } from '../../../../server/git/ops.ts';
+import { commit, createBranch, hashDiff, rawDiff, readDiff, readStatus, stage, stageHunk, switchBranch, unstage, unstageHunk } from '../../../../server/git/ops.ts';
 import { makeRepo } from './fixture.ts';
 
 let r: ReturnType<typeof makeRepo>;
@@ -78,6 +78,44 @@ describe('stage', () => {
   });
 });
 
+describe('renames', () => {
+  it('unstages both sides of a rename, leaving no staged deletion', async () => {
+    r.sh('mv', 'a.txt', 'b.txt');
+    expect((await readStatus(r.dir)).staged).toMatchObject([{ path: 'b.txt', oldPath: 'a.txt', status: 'R' }]);
+    await unstage(r.dir, ['b.txt', 'a.txt']);
+    const s = await readStatus(r.dir);
+    expect(s.staged).toEqual([]);
+    expect(s.unstaged).toMatchObject([{ path: 'a.txt', status: 'D' }]);
+    expect(s.untracked.map((f) => f.path)).toEqual(['b.txt']);
+  });
+
+  it('refuses hunks of a file staged as a rename', async () => {
+    r.sh('mv', 'a.txt', 'b.txt');
+    r.write('b.txt', 'edited\n' + r.sh('show', ':b.txt'));
+    const before = r.sh('diff', '--cached', '--name-status');
+    const worktree = hashDiff(await rawDiff(r.dir, 'b.txt', false));
+    const index = hashDiff(await rawDiff(r.dir, 'b.txt', true));
+    await expect(stageHunk(r.dir, 'b.txt', 0, worktree)).rejects.toMatchObject({ kind: 'stale' });
+    await expect(unstageHunk(r.dir, 'b.txt', 0, index)).rejects.toMatchObject({ kind: 'stale' });
+    expect(r.sh('diff', '--cached', '--name-status')).toBe(before);
+  });
+});
+
+describe('diff config', () => {
+  it('stages a hunk when the user config strips or renames the prefixes', async () => {
+    r.sh('config', 'diff.noprefix', 'true');
+    twoEdits();
+    const d = await readDiff(r.dir, 'a.txt', false);
+    await stageHunk(r.dir, 'a.txt', 0, d.diffHash);
+    expect(r.sh('diff', '--cached')).toContain('EDIT A');
+    r.sh('config', '--unset', 'diff.noprefix');
+    r.sh('config', 'diff.mnemonicPrefix', 'true');
+    const next = await readDiff(r.dir, 'a.txt', false);
+    await stageHunk(r.dir, 'a.txt', 0, next.diffHash);
+    expect(r.sh('diff', '--cached')).toContain('EDIT B');
+  });
+});
+
 describe('commit', () => {
   it('commits a multiline message from stdin', async () => {
     r.write('n.txt', 'n\n');
@@ -119,6 +157,16 @@ describe('branches', () => {
   it('switching to a remote name creates a tracking branch', async () => {
     r.sh('push', '-q', 'origin', 'main:refs/heads/dev');
     r.sh('fetch', '-q');
+    await switchBranch(r.dir, 'origin/dev');
+    expect(await readStatus(r.dir)).toMatchObject({ branch: 'dev', upstream: 'origin/dev' });
+  });
+});
+
+describe('switching to a remote name', () => {
+  it('uses the local branch when it already exists', async () => {
+    r.sh('push', '-q', 'origin', 'main:refs/heads/dev');
+    r.sh('fetch', '-q');
+    r.sh('branch', '--track', 'dev', 'origin/dev');
     await switchBranch(r.dir, 'origin/dev');
     expect(await readStatus(r.dir)).toMatchObject({ branch: 'dev', upstream: 'origin/dev' });
   });
