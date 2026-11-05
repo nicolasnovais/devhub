@@ -66,6 +66,13 @@ describe('mission routes', () => {
     expect((await h.call('PATCH', `/api/missions/${id}`, { docPath: '../remote.git/HEAD' })).statusCode).toBe(400);
   });
 
+  it('refuses a document that is a folder or the project itself', async () => {
+    mkdirSync(join(h.r.dir, 'pasta'));
+    const { id } = (await create({ title: 'a', projectPath: h.r.dir })).json();
+    expect((await h.call('PATCH', `/api/missions/${id}`, { docPath: 'pasta' })).statusCode).toBe(400);
+    expect((await h.call('PATCH', `/api/missions/${id}`, { docPath: '.' })).statusCode).toBe(400);
+  });
+
   it('clears the document when the project changes', async () => {
     writeFileSync(join(h.r.dir, 'n.md'), 'x');
     const { id } = (await create({ title: 'a', projectPath: h.r.dir, docPath: 'n.md' })).json();

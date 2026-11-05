@@ -1,3 +1,4 @@
+import { stat } from 'node:fs/promises';
 import { relative, resolve } from 'node:path';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { MissionColumn, MissionCreate, MissionPatch, Project } from '../../shared/types.ts';
@@ -42,7 +43,10 @@ export function registerMissionRoutes(app: FastifyInstance, s: Services): void {
     const p = project(projectPath);
     if (!p) return { error: 'doc_without_project' };
     const g = await guardExisting(resolve(p.path, doc), [p.path]);
-    return g.ok ? { ok: relative(g.root, g.path) } : { error: 'doc_outside_project' };
+    if (!g.ok) return { error: 'doc_outside_project' };
+    const rel = relative(g.root, g.path);
+    const file = await stat(g.path).then((s) => s.isFile(), () => false);
+    return rel && file ? { ok: rel } : { error: 'doc_not_a_file' };
   };
   /** Shared by create and patch: trims the title and checks date and project. */
   const invalid = (b: MissionPatch): string | null => {
@@ -159,9 +163,7 @@ export function registerMissionRoutes(app: FastifyInstance, s: Services): void {
     const rg = s.files?.rg;
     if (!rg) return noRg(reply);
     try {
-      const r = await scanTodos(rg, p.path);
-      const handled = repo.handledTodos(db, p.path);
-      return { todos: r.todos.filter((t) => !handled.has(t.hash)), truncated: r.truncated };
+      return await scanTodos(rg, p.path, repo.handledTodos(db, p.path));
     } catch (e) {
       return failed(reply, e);
     }
@@ -183,7 +185,7 @@ export function registerMissionRoutes(app: FastifyInstance, s: Services): void {
     if (!g.ok) return gone();
     let t;
     try {
-      t = (await scanTodos(rg, p.path, g.path)).todos.find((x) => x.hash === req.body.hash);
+      t = (await scanTodos(rg, p.path, new Set(), g.path, Infinity)).todos.find((x) => x.hash === req.body.hash);
     } catch (e) {
       return failed(reply, e);
     }

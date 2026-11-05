@@ -21,8 +21,8 @@ export async function rgBinary(): Promise<{ path: string | null; error: string |
 // rg gets absolute roots and no cwd, so a glob with a slash would otherwise anchor to the server's folder.
 const anyDepth = (g: string) => (!g.includes('/') || g.startsWith('**/') ? g : `**/${g.replace(/^\/+/, '')}`);
 
-export function searchArgs(q: SearchQuery, roots: string[]): string[] {
-  const a = ['--json', '--max-filesize', '5M', '--max-count', '200', '--hidden'];
+export function searchArgs(q: SearchQuery, roots: string[], maxPerFile = 200): string[] {
+  const a = ['--json', '--max-filesize', '5M', '--max-count', String(maxPerFile), '--hidden'];
   if (!q.regex) a.push('-F');
   a.push(q.caseSensitive ? '-s' : '-i');
   if (q.wholeWord) a.push('-w');
@@ -104,13 +104,14 @@ export function runSearch(o: {
   onMatch: (m: SearchMatch) => void;
   signal?: AbortSignal;
   maxMatches?: number;
+  maxPerFile?: number;
   timeoutMs?: number;
   spawn?: SpawnFn;
 }): Promise<{ matches: number; files: number; ms: number; truncated: boolean }> {
   const started = Date.now();
   const max = o.maxMatches ?? MAX_MATCHES;
   return new Promise((resolvePromise, reject) => {
-    const child = (o.spawn ?? defaultSpawn)(o.rg, searchArgs(o.query, o.roots), {});
+    const child = (o.spawn ?? defaultSpawn)(o.rg, searchArgs(o.query, o.roots, o.maxPerFile), {});
     const files = new Set<string>();
     let matches = 0;
     let truncated = false;

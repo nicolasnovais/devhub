@@ -15,22 +15,38 @@ export function titleFromTodo(text: string, file: string): string {
   return title || `TODO em ${posix(file)}`.slice(0, 200);
 }
 
-/** Scans `root`, or only `file` when given. `file` is absolute. Repeated lines of one file share a hash and appear once. */
-export async function scanTodos(rg: string, root: string, file?: string): Promise<TodoList> {
+const RAW_CEILING = 20_000;
+const PER_FILE = 100_000;
+
+/**
+ * Scans `root`, or only `file` (absolute) when given. Repeated lines of one file share a hash and appear once.
+ * Hashes in `skip` are omitted and do not count toward `limit`; the scan stops once more than `limit` visible TODOs exist.
+ */
+export async function scanTodos(rg: string, root: string, skip: Set<string>, file?: string, limit = LIMIT): Promise<TodoList> {
   const seen = new Map<string, TodoItem>();
-  // Matches come back as real paths; the project path may differ in case or short names.
+  // rg echoes the roots it is given, so scan the real path: junctions and short names would otherwise change `rel` and the hash.
   const base = await realpath(root).catch(() => root);
+  const abort = new AbortController();
+  let visible = 0;
+  let over = false;
   const r = await runSearch({
     rg,
     query: { query: '\\b(TODO|FIXME)\\b', regex: true, caseSensitive: true, wholeWord: false },
-    roots: [file ?? root],
-    maxMatches: LIMIT,
+    roots: [file ?? base],
+    maxMatches: RAW_CEILING,
+    maxPerFile: PER_FILE,
+    signal: abort.signal,
     onMatch: (m) => {
       const rel = posix(relative(base, m.path));
       const hash = todoHash(rel, m.text);
-      if (!seen.has(hash)) seen.set(hash, { hash, file: rel, line: m.line, col: m.col, text: m.text.trim() });
+      if (seen.has(hash)) return;
+      seen.set(hash, { hash, file: rel, line: m.line, col: m.col, text: m.text.trim() });
+      if (!skip.has(hash) && ++visible > limit) {
+        over = true;
+        abort.abort();
+      }
     },
   });
-  const todos = [...seen.values()].sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
-  return { todos, truncated: r.truncated };
+  const todos = [...seen.values()].filter((x) => !skip.has(x.hash)).sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line).slice(0, limit);
+  return { todos, truncated: over || r.truncated };
 }

@@ -1,8 +1,10 @@
-import { writeFileSync } from 'node:fs';
+import { mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { missionGrep } from '../../../../server/missions/commits.ts';
-import { titleFromTodo, todoHash } from '../../../../server/missions/todos.ts';
+import { rgBinary } from '../../../../server/files/rg.ts';
+import { scanTodos, titleFromTodo, todoHash } from '../../../../server/missions/todos.ts';
 import { missionHarness } from './harness.ts';
 
 let h: Awaited<ReturnType<typeof missionHarness>>;
@@ -31,6 +33,16 @@ describe('commit links', () => {
     h.r.sh('switch', '-q', 'main');
     const res = await h.call('GET', `/api/missions/${id}/commits`);
     expect(res.json().map((c: { subject: string }) => c.subject).sort()).toEqual([`M-${id} on a branch`, `feat: x (M-${id})`, `fix: m-${id} again`].sort());
+  });
+
+  it('does not list stash commits', async () => {
+    const m = await mission({ projectPath: h.r.dir });
+    commit(`feat: x (M-${m.id})`);
+    writeFileSync(join(h.r.dir, 's.txt'), 'x');
+    h.r.sh('add', 's.txt');
+    h.r.sh('stash', 'push', '-q');
+    const res = await h.call('GET', `/api/missions/${m.id}/commits`);
+    expect(res.json()).toHaveLength(1);
   });
 
   it('answers an empty list without a project and 404 for a missing mission', async () => {
@@ -87,6 +99,41 @@ describe('TODO scan', () => {
     const [t] = (await todos()).json().todos;
     writeFileSync(file, '// nada\n');
     expect((await h.call('POST', '/api/missions/todos/convert', { project: h.r.dir, file: t.file, hash: t.hash })).statusCode).toBe(409);
+  });
+
+  it('lists and scans a single file with the same hash through a junction root', async () => {
+    writeFileSync(join(h.r.dir, 'a.ts'), '// TODO: um\n');
+    const link = join(mkdtempSync(join(tmpdir(), 'devhub-link-')), 'link');
+    symlinkSync(h.r.dir, link, 'junction');
+    const { path: rg } = await rgBinary();
+    const all = await scanTodos(rg!, link, new Set());
+    expect(all.todos.map((x) => x.file)).toEqual(['a.ts']);
+    const one = await scanTodos(rg!, link, new Set(), join(h.r.dir, 'a.ts'));
+    expect(one.todos[0].hash).toBe(all.todos[0].hash);
+  });
+
+  it('lists every TODO of a file with more than 200', async () => {
+    writeFileSync(join(h.r.dir, 'big.ts'), Array.from({ length: 250 }, (_, i) => `// TODO: item ${i}`).join('\n'));
+    expect((await todos()).json().todos).toHaveLength(250);
+  });
+
+  it('counts only distinct TODOs toward the limit', async () => {
+    writeFileSync(join(h.r.dir, 'same.ts'), Array.from({ length: 600 }, () => '// TODO: igual').join('\n'));
+    const r = (await todos()).json();
+    expect(r.todos).toHaveLength(1);
+    expect(r.truncated).toBe(false);
+  });
+
+  it('stops at 500 visible and lets dismissed ones go without spending the limit', async () => {
+    writeFileSync(join(h.r.dir, 'many.ts'), Array.from({ length: 600 }, (_, i) => `// TODO: n${i}`).join('\n'));
+    const first = (await todos()).json();
+    expect(first.todos).toHaveLength(500);
+    expect(first.truncated).toBe(true);
+    const gone = new Set<string>(first.todos.slice(0, 100).map((x: { hash: string }) => x.hash));
+    for (const hash of gone) await h.call('POST', '/api/missions/todos/dismiss', { project: h.r.dir, hash });
+    const next = (await todos()).json();
+    expect(next.todos).toHaveLength(500);
+    expect(next.todos.some((x: { hash: string }) => gone.has(x.hash))).toBe(false);
   });
 
   it('dismisses a TODO', async () => {
