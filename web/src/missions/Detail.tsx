@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { GitCommit, Mission, MissionDifficulty, MissionPatch, MissionPriority } from '../../../shared/types.ts';
 import { openFile } from '../files/open.ts';
 import { openGitCommit } from '../git/open.ts';
@@ -11,15 +11,17 @@ import { useMissions } from './store.ts';
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const attempt = (fail: string, fn: () => Promise<unknown>) => fn().then(() => useMissions.getState().load()).catch((e) => notify('error', fail, message(e)));
 
-/** A text field that saves when it loses focus, and only when the value changed. */
+/** A text field that saves when it loses focus, and only when the value changed. Text being typed wins over a change from elsewhere. */
 function Field({ id, name, value, multi, type, maxLength, save }: { id: string; name: string; value: string; multi?: boolean; type?: string; maxLength: number; save(v: string): void }) {
   const [text, setText] = useState(value);
-  useEffect(() => setText(value), [value]);
-  const common = { id, value: text, maxLength, onBlur: () => { if (text !== value) save(text); } };
+  const typing = useRef(false);
+  useEffect(() => { if (!typing.current) setText(value); }, [value]);
+  const edit = (v: string) => { typing.current = true; setText(v); };
+  const common = { id, value: text, maxLength, onBlur: () => { typing.current = false; if (text !== value) save(text); } };
   return (
     <label htmlFor={id}>
       {name}
-      {multi ? <textarea {...common} rows={5} onChange={(e) => setText(e.target.value)} /> : <input {...common} type={type ?? 'text'} onChange={(e) => setText(e.target.value)} />}
+      {multi ? <textarea {...common} rows={5} onChange={(e) => edit(e.target.value)} /> : <input {...common} type={type ?? 'text'} onChange={(e) => edit(e.target.value)} />}
     </label>
   );
 }
@@ -96,7 +98,7 @@ export function Detail() {
   const project = projectOf(m, projects);
   const unavailable = !!m.projectPath && !project;
   return (
-    <aside className="mission-detail" aria-label={`Missão M-${m.id}`}>
+    <aside key={m.id} className="mission-detail" aria-label={`Missão M-${m.id}`}>
       <header>
         <h3>M-{m.id}</h3>
         <button aria-label="Copiar código" onClick={() => void navigator.clipboard.writeText(`M-${m.id}`)}>Copiar M-{m.id}</button>

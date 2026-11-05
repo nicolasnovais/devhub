@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Mission } from '../../../shared/types.ts';
 
@@ -109,6 +109,51 @@ describe('mission detail', () => {
     expect(screen.getByText('projeto indisponível')).toBeTruthy();
     expect(api.missionCommits).not.toHaveBeenCalled();
     expect((screen.getByRole('button', { name: 'Abrir documento' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('drops the subtask draft when another mission opens', async () => {
+    const other: Mission = { ...m, id: 8, title: 'Oito', subtasks: [] };
+    useMissions.setState({ missions: [m, other] });
+    render(<Detail />);
+    fireEvent.change(screen.getByLabelText('Nova subtarefa'), { target: { value: 'rascunho' } });
+    act(() => useMissions.setState({ selected: 8 }));
+    const input = screen.getByLabelText('Nova subtarefa') as HTMLInputElement;
+    expect(input.value).toBe('');
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(api.setSubtasks).not.toHaveBeenCalled();
+  });
+
+  it('never carries a failed edit to a mission with the same empty value', async () => {
+    api.patchMission.mockRejectedValue(new Error('falhou'));
+    const a: Mission = { ...m, description: '' };
+    const b: Mission = { ...m, id: 8, title: 'Oito', description: '' };
+    useMissions.setState({ missions: [a, b] });
+    render(<Detail />);
+    const desc = screen.getByLabelText('Descrição');
+    fireEvent.change(desc, { target: { value: 'notas de A' } });
+    fireEvent.blur(desc);
+    await waitFor(() => expect(notify).toHaveBeenCalled());
+    act(() => useMissions.setState({ selected: 8 }));
+    const next = screen.getByLabelText('Descrição') as HTMLTextAreaElement;
+    expect(next.value).toBe('');
+    fireEvent.blur(next);
+    expect(api.patchMission).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps text being typed when the same field changes elsewhere', async () => {
+    render(<Detail />);
+    const desc = screen.getByLabelText('Descrição') as HTMLTextAreaElement;
+    fireEvent.change(desc, { target: { value: 'digitando' } });
+    act(() => useMissions.setState({ missions: [{ ...m, description: 'de outra aba' }] }));
+    expect(desc.value).toBe('digitando');
+    fireEvent.blur(desc);
+    await waitFor(() => expect(api.patchMission).toHaveBeenCalledWith(7, { description: 'digitando' }));
+  });
+
+  it('still follows outside changes when nothing was typed', () => {
+    render(<Detail />);
+    act(() => useMissions.setState({ missions: [{ ...m, description: 'de outra aba' }] }));
+    expect((screen.getByLabelText('Descrição') as HTMLTextAreaElement).value).toBe('de outra aba');
   });
 
   it('archives, then restores or deletes from the archive', async () => {
