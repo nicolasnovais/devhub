@@ -92,3 +92,21 @@ describe('readCommits', () => {
     expect(commitKey('a@b.c', 5, 's')).not.toBe(commitKey('a@b.c', 6, 's'));
   });
 });
+
+describe('readCommits with real git edge cases', () => {
+  it('reads a repository that has a root entry named head', async () => {
+    r = makeRepo();
+    r.write('head/x.txt', 'x');
+    r.sh('add', '-A');
+    r.sh('commit', '-qm', 'with head folder');
+    expect((await readCommits(r.dir, none, [])).map((c) => c.subject)).toContain('with head folder');
+  });
+
+  it('excludes commits older than since', async () => {
+    r = makeRepo();
+    const old = '2020-01-01T12:00:00';
+    execFileSync('git', ['commit', '--allow-empty', '-qm', 'ancient'], { cwd: r.dir, env: { ...process.env, GIT_AUTHOR_DATE: old, GIT_COMMITTER_DATE: old } });
+    expect((await readCommits(r.dir, none, [])).map((c) => c.subject)).not.toContain('ancient');
+    expect((await readCommits(r.dir, new Date('2019-01-01').getTime(), [])).map((c) => c.subject)).toContain('ancient');
+  });
+});

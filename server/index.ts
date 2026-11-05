@@ -12,6 +12,7 @@ import { createTrash } from './files/trash.ts';
 import { createPoller } from './deploy/poller.ts';
 import { createTokenStore } from './deploy/secrets.ts';
 import { createVercel } from './deploy/vercel.ts';
+import { deploymentsOf } from './gamification/deploys.ts';
 import { createEngine } from './gamification/engine.ts';
 import { readCommits } from './gamification/scan.ts';
 import { createGitService } from './git/service.ts';
@@ -150,7 +151,7 @@ if (db) {
     on: bus.on,
     projects: () => reg.state().projects,
     settings,
-    deployments: () => (poller ? deployLinks().flatMap((l) => poller.info(l.projectPath).deployments.map((deployment) => ({ path: l.projectPath, deployment }))) : []),
+    deployments: () => deploymentsOf(deployLinks(), poller),
     notify: (kind, title, body) => bus.emit({ type: 'notification', data: repo.createNotification(store, { kind, title, body }) }),
     readCommits,
   });

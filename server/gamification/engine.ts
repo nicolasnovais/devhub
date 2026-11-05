@@ -1,6 +1,7 @@
 import { ACHIEVEMENTS, addDays, bestStreak, currentStreak, DAILY_CAP, levelFor, localDay, rankFor, XP_COMMIT, XP_DEPLOY, XP_MISSION, xpForLevel, type AchievementStats, type XpKind } from '../../shared/gamification.ts';
 import type { Deployment, GamificationProfile, HeatmapDay, Mission, NotificationKind, Project, Settings, WsEvent } from '../../shared/types.ts';
 import type { Db } from '../db.ts';
+import { pathKey } from '../paths.ts';
 import * as repo from '../repo.ts';
 import type { ScannedCommit } from './scan.ts';
 
@@ -19,6 +20,8 @@ export type EngineDeps = {
   notify(kind: NotificationKind, title: string, body: string): void;
   readCommits(path: string, since: number, emails: string[]): Promise<ScannedCommit[]>;
   now?(): number;
+  /** Receives failures of background syncs and of notifications. */
+  log?(e: unknown): void;
 };
 export type Engine = { sync(o?: { commits?: boolean }): Promise<void>; profile(): GamificationProfile; start(): () => void };
 
@@ -26,9 +29,14 @@ type Candidate = { sourceKey: string; kind: XpKind; tag: string | null; label: s
 
 export function createEngine(d: EngineDeps): Engine {
   const now = d.now ?? Date.now;
+  const log = d.log ?? ((e: unknown) => console.error('DEVHUB: gamificação', e));
   let tail: Promise<void> = Promise.resolve();
-  let scanned = false;
+  let queuedScan: Promise<void> | null = null;
+  let stopped = false;
   let scanErrors: GamificationProfile['scanErrors'] = [];
+  /** Projects whose last year was read without error under the current email list. */
+  const fullyRead = new Set<string>();
+  let emailsKey = '';
 
   const stats = (): AchievementStats => {
     const c = repo.xpCounts(d.db);
@@ -54,23 +62,36 @@ export function createEngine(d: EngineDeps): Engine {
     return changed;
   };
 
-  const readGit = async (windowStart: number): Promise<Candidate[]> => {
+  /** A project gets the full window until a read of it succeeds, and again when the email list changes or it was skipped. */
+  const readGit = async (lastScanAt: number | null): Promise<{ list: Candidate[]; full: string[]; errors: GamificationProfile['scanErrors'] }> => {
     const list: Candidate[] = [];
+    const full: string[] = [];
     const errors: GamificationProfile['scanErrors'] = [];
     const extra = d.settings().gamificationEmails;
+    const key = JSON.stringify(extra.map((e) => e.trim().toLowerCase()).sort());
+    if (key !== emailsKey) {
+      emailsKey = key;
+      fullyRead.clear();
+    }
     const limit = now() + DAY;
     for (const p of d.projects()) {
-      if (p.hidden || p.missing || !p.hasGit) continue;
+      const pk = pathKey(p.path);
+      if (p.hidden || p.missing || !p.hasGit) {
+        fullyRead.delete(pk);
+        continue;
+      }
+      if (stopped) break;
+      const isFull = !fullyRead.has(pk) || lastScanAt === null;
       try {
-        for (const c of await d.readCommits(p.path, windowStart, extra)) {
+        for (const c of await d.readCommits(p.path, isFull ? now() - FULL_WINDOW : lastScanAt! - OVERLAP, extra)) {
           if (c.at <= limit) list.push({ sourceKey: c.key, kind: 'commit', tag: null, label: c.subject, projectPath: p.path, occurredAt: c.at, base: XP_COMMIT });
         }
+        if (isFull) full.push(pk);
       } catch (e) {
         errors.push({ project: p.name, message: e instanceof Error ? e.message : String(e) });
       }
     }
-    scanErrors = errors;
-    return list;
+    return { list, full, errors };
   };
 
   const readMissions = (): Candidate[] => [...repo.listMissions(d.db, false), ...repo.listMissions(d.db, true)]
@@ -82,39 +103,63 @@ export function createEngine(d: EngineDeps): Engine {
     .map(({ path, deployment: x }) => ({ sourceKey: `deploy:${x.id}`, kind: 'deploy', tag: null, label: x.message ?? x.url, projectPath: path, occurredAt: x.readyAt ?? x.createdAt, base: XP_DEPLOY }));
 
   const run = async (commits: boolean) => {
-    const first = repo.gamificationState(d.db).startedAt === null;
-    repo.startGamification(d.db, now());
-    const { startedAt, lastScanAt } = repo.gamificationState(d.db);
+    if (stopped) return;
     const levelBefore = levelFor(repo.xpTotal(d.db));
+    const first = repo.gamificationState(d.db).startedAt === null;
+    const { lastScanAt } = repo.gamificationState(d.db);
     const candidates = [...readMissions(), ...readDeploys()];
+    let scan: Awaited<ReturnType<typeof readGit>> | null = null;
     if (commits) {
-      const windowStart = scanned && lastScanAt !== null ? lastScanAt - OVERLAP : now() - FULL_WINDOW;
-      candidates.push(...await readGit(windowStart));
-      scanned = true;
-      repo.setLastScan(d.db, now());
+      scan = await readGit(lastScanAt);
+      if (stopped) return;
+      candidates.push(...scan.list);
     }
     let changed = false;
+    let fresh: typeof ACHIEVEMENTS = [];
     d.db.exec('BEGIN');
     try {
-      changed = insert(candidates, startedAt!);
+      // The first sync fixes the start of counting. A commit dated in the same second floors to history (git dates have 1 s resolution).
+      repo.startGamification(d.db, now());
+      changed = insert(candidates, repo.gamificationState(d.db).startedAt!);
       const s = stats();
-      const fresh = ACHIEVEMENTS.filter((a) => s[a.metric] >= a.target && repo.unlockAchievement(d.db, a.id, now()));
+      fresh = ACHIEVEMENTS.filter((a) => s[a.metric] >= a.target && repo.unlockAchievement(d.db, a.id, now()));
+      if (scan) repo.setLastScan(d.db, now());
       d.db.exec('COMMIT');
-      changed ||= fresh.length > 0;
-      if (!first) {
-        const level = levelFor(repo.xpTotal(d.db));
-        if (level > levelBefore) d.notify('info', `Nível ${level}`, `Rank atual: ${rankFor(level)}.`);
-        for (const a of fresh) d.notify('info', `Conquista: ${a.name}`, a.description);
-      }
     } catch (e) {
       d.db.exec('ROLLBACK');
       throw e;
     }
-    if (changed || commits) d.emit({ type: 'gamification:updated', data: {} });
+    changed ||= fresh.length > 0;
+    let errorsChanged = false;
+    if (scan) {
+      for (const k of scan.full) fullyRead.add(k);
+      errorsChanged = JSON.stringify(scan.errors) !== JSON.stringify(scanErrors);
+      scanErrors = scan.errors;
+    }
+    if (!first) {
+      const notify = (title: string, body: string) => {
+        try {
+          d.notify('info', title, body);
+        } catch (e) {
+          log(e);
+        }
+      };
+      const level = levelFor(repo.xpTotal(d.db));
+      if (level > levelBefore) notify(`Nível ${level}`, `Rank atual: ${rankFor(level)}.`);
+      for (const a of fresh) notify(`Conquista: ${a.name}`, a.description);
+    }
+    if (changed || errorsChanged) d.emit({ type: 'gamification:updated', data: {} });
   };
 
   const sync: Engine['sync'] = (o) => {
-    const next = tail.then(() => run(o?.commits ?? false));
+    const commits = o?.commits ?? false;
+    // One pending commit scan is enough: later callers share it.
+    if (commits && queuedScan) return queuedScan;
+    const next = tail.then(() => {
+      if (commits) queuedScan = null;
+      return run(commits);
+    });
+    if (commits) queuedScan = next;
     tail = next.catch(() => {});
     return next;
   };
@@ -150,12 +195,14 @@ export function createEngine(d: EngineDeps): Engine {
   };
 
   const start = () => {
-    void sync({ commits: true }).catch((e) => console.error('DEVHUB: gamificação falhou', e));
-    const timer = setInterval(() => void sync({ commits: true }).catch(() => {}), SCAN_EVERY);
+    stopped = false;
+    void sync({ commits: true }).catch(log);
+    const timer = setInterval(() => void sync({ commits: true }).catch(log), SCAN_EVERY);
     const off = d.on((e) => {
-      if (e.type === 'missions:updated' || e.type === 'deploy:updated') void sync().catch(() => {});
+      if (e.type === 'missions:updated' || e.type === 'deploy:updated') void sync().catch(log);
     });
     return () => {
+      stopped = true;
       clearInterval(timer);
       off();
     };

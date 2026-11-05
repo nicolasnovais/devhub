@@ -6,13 +6,15 @@ export type ScannedCommit = { key: string; subject: string; at: number };
 export const commitKey = (email: string, seconds: number, subject: string): string =>
   `commit:${createHash('sha256').update(`${email.toLowerCase()}\0${seconds}\0${subject}`).digest('hex')}`;
 
-const noHistory = (e: unknown) => e instanceof GitError && /ambiguous argument 'HEAD'|does not have any commits/.test(e.output);
+/** The one message of a repository with no commit at all. */
+const noHistory = (e: unknown) => e instanceof GitError && /bad revision 'HEAD'/.test(e.output);
 
 async function ownEmail(path: string): Promise<string | null> {
   try {
     return (await git(path, ['--no-optional-locks', 'config', 'user.email'], { timeoutMs: 5_000 })).trim().toLowerCase() || null;
   } catch (e) {
-    if (e instanceof GitError) return null; // exit 1 means the key is not set
+    // Exit 1 with no message means the key is not set. A timeout or a missing git is a real failure.
+    if (e instanceof GitError && e.kind === 'failed' && !e.output.trim()) return null;
     throw e;
   }
 }
@@ -25,7 +27,7 @@ export async function readCommits(path: string, since: number, extra: string[]):
   if (!emails.size) return [];
   let out: string;
   try {
-    out = await git(path, ['--no-optional-locks', 'log', 'HEAD', '--branches', '--tags', '--remotes', '--no-merges', `--since=${new Date(since).toISOString()}`, '--format=%ae%x1f%at%x1f%s%x1e'], { timeoutMs: 30_000 });
+    out = await git(path, ['--no-optional-locks', 'log', 'HEAD', '--branches', '--tags', '--remotes', '--no-merges', `--since=${new Date(since).toISOString()}`, '--format=%ae%x1f%at%x1f%s%x1e', '--'], { timeoutMs: 30_000 });
   } catch (e) {
     if (noHistory(e)) return [];
     throw e;

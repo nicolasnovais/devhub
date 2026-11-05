@@ -1,12 +1,13 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createBus } from '../../../../server/bus.ts';
 import { createEngine } from '../../../../server/gamification/engine.ts';
 import type { ScannedCommit } from '../../../../server/gamification/scan.ts';
 import { openDb, type Db } from '../../../../server/db.ts';
 import * as repo from '../../../../server/repo.ts';
-import { localDay } from '../../../../shared/gamification.ts';
+import { ACHIEVEMENTS, localDay } from '../../../../shared/gamification.ts';
 import { DEFAULT_SETTINGS, type Deployment, type MissionDifficulty, type Project, type WsEvent } from '../../../../shared/types.ts';
 
 const DAY = 86_400_000;
@@ -14,22 +15,27 @@ const NOW = new Date(2026, 10, 5, 12, 0, 0).getTime();
 const proj = (name: string, o: Partial<Project> = {}): Project => ({ path: `C:/p/${name}`, name, stack: 'node', tags: [], hasGit: true, isProject: true, scripts: {}, readme: '', hidden: false, pinned: false, extra: false, missing: false, workspaceId: null, git: null, gitError: null, ...o }) as Project;
 const dep = (id: string, o: Partial<Deployment> = {}): Deployment => ({ id, url: `https://${id}.app`, state: 'READY', production: true, branch: 'main', sha: null, message: `deploy ${id}`, createdAt: NOW + 1000, readyAt: NOW + 2000, ...o });
 
-type Setup = { db?: Db; projects?: Project[]; commits?: Record<string, ScannedCommit[] | Error>; deployments?: { path: string; deployment: Deployment }[]; emails?: string[]; read?: (p: string, since: number, extra: string[]) => Promise<ScannedCommit[]> };
+type Setup = { bus?: ReturnType<typeof createBus>; notify?: (title: string) => void; db?: Db; projects?: Project[]; commits?: Record<string, ScannedCommit[] | Error>; deployments?: { path: string; deployment: Deployment }[]; emails?: string[]; read?: (p: string, since: number, extra: string[]) => Promise<ScannedCommit[]> };
 
 function setup(o: Setup = {}) {
   const db = o.db ?? openDb(':memory:');
   const s = { now: NOW, projects: o.projects ?? [proj('a')], commits: o.commits ?? {}, deployments: o.deployments ?? [], emails: o.emails ?? [] };
   const events: WsEvent[] = [];
   const notes: { kind: string; title: string }[] = [];
+  const logged: unknown[] = [];
   const reads: { path: string; since: number; extra: string[] }[] = [];
   const engine = createEngine({
     db,
     emit: (e) => events.push(e),
-    on: () => () => {},
+    on: o.bus ? o.bus.on : () => () => {},
     projects: () => s.projects,
     settings: () => ({ ...DEFAULT_SETTINGS, gamificationEmails: s.emails }),
     deployments: () => s.deployments,
-    notify: (kind, title) => notes.push({ kind, title }),
+    notify: (kind, title) => {
+      o.notify?.(title);
+      notes.push({ kind, title });
+    },
+    log: (e) => logged.push(e),
     readCommits: async (path, since, extra) => {
       reads.push({ path, since, extra });
       if (o.read) return o.read(path, since, extra);
@@ -39,7 +45,7 @@ function setup(o: Setup = {}) {
     },
     now: () => s.now,
   });
-  return { db, s, engine, events, notes, reads };
+  return { db, s, engine, events, notes, reads, logged };
 }
 const commit = (key: string, at: number): ScannedCommit => ({ key, subject: `c ${key}`, at });
 const many = (n: number, at = NOW + 1000) => Array.from({ length: n }, (_, i) => commit(`k${i}`, at + i * 1000));
@@ -71,7 +77,7 @@ describe('commits', () => {
     await t.engine.sync({ commits: true });
     expect(t.engine.profile().xp).toBe(10);
     expect(t.notes).toEqual([]);
-    expect(t.events.length).toBe(before + 1); // a scan always refreshes the client
+    expect(t.events.length).toBe(before); // nothing changed: no refresh
   });
 
   it('caps commit XP at 100 a day but keeps the commit counted', async () => {
@@ -122,7 +128,9 @@ describe('commits', () => {
         return [];
       },
     });
-    await Promise.all([t.engine.sync({ commits: true }), t.engine.sync({ commits: true })]);
+    const first = t.engine.sync({ commits: true });
+    await new Promise((r) => setTimeout(r, 5));
+    await Promise.all([first, t.engine.sync({ commits: true })]);
     expect(max).toBe(1);
     expect(t.reads).toHaveLength(4);
   });
@@ -267,5 +275,235 @@ describe('profile', () => {
     expect(after.recent).toEqual(before.recent);
     expect(after.achievements).toEqual(before.achievements);
     t2.db.close();
+  });
+});
+
+describe('scan windows per project', () => {
+  const since = (t: ReturnType<typeof setup>, path: string) => t.reads.filter((r) => r.path === path).map((r) => r.since);
+  const FULL = NOW - 365 * DAY;
+  const INC = NOW - 14 * DAY;
+
+  it('gives a new project the full window while old ones use the short one', async () => {
+    const t = setup();
+    await t.engine.sync({ commits: true });
+    t.s.projects = [proj('a'), proj('b')];
+    await t.engine.sync({ commits: true });
+    expect(since(t, 'C:/p/a')).toEqual([FULL, INC]);
+    expect(since(t, 'C:/p/b')).toEqual([FULL]);
+  });
+
+  it('rereads the full year when the email list changes', async () => {
+    const t = setup({ emails: ['a@b.c'] });
+    await t.engine.sync({ commits: true });
+    await t.engine.sync({ commits: true });
+    t.s.emails = ['a@b.c', 'second@b.c'];
+    await t.engine.sync({ commits: true });
+    await t.engine.sync({ commits: true });
+    expect(since(t, 'C:/p/a')).toEqual([FULL, INC, FULL, INC]);
+  });
+
+  it('retries the full window after a failed first read', async () => {
+    const t = setup({ commits: { 'C:/p/a': new Error('timeout') } });
+    await t.engine.sync({ commits: true });
+    t.s.commits['C:/p/a'] = [];
+    await t.engine.sync({ commits: true });
+    await t.engine.sync({ commits: true });
+    expect(since(t, 'C:/p/a')).toEqual([FULL, FULL, INC]);
+  });
+
+  it('counts an unhidden project as new, and a first run without projects reads nothing yet', async () => {
+    const t = setup({ projects: [] });
+    await t.engine.sync({ commits: true });
+    t.s.projects = [proj('a')];
+    await t.engine.sync({ commits: true });
+    t.s.projects = [proj('a', { hidden: true })];
+    await t.engine.sync({ commits: true });
+    t.s.projects = [proj('a')];
+    await t.engine.sync({ commits: true });
+    expect(since(t, 'C:/p/a')).toEqual([FULL, FULL]);
+  });
+
+  it('does not mark a project as read when the batch failed', async () => {
+    const t = setup({ commits: { 'C:/p/a': [commit('commit:boom', NOW + 1000)] } });
+    t.db.exec("CREATE TRIGGER boom BEFORE INSERT ON xp_events WHEN NEW.source_key = 'commit:boom' BEGIN SELECT RAISE(ABORT, 'boom'); END");
+    await expect(t.engine.sync({ commits: true })).rejects.toThrow('boom');
+    t.db.exec('DROP TRIGGER boom');
+    await t.engine.sync({ commits: true });
+    expect(since(t, 'C:/p/a')).toEqual([FULL, FULL]);
+  });
+});
+
+describe('failures and queue', () => {
+  it('rolls the whole batch back, then recovers on the next sync', async () => {
+    const t = setup({ commits: { 'C:/p/a': [commit('ok1', NOW + 1000), commit('commit:boom', NOW + 2000)] } });
+    t.db.exec("CREATE TRIGGER boom BEFORE INSERT ON xp_events WHEN NEW.source_key = 'commit:boom' BEGIN SELECT RAISE(ABORT, 'boom'); END");
+    await expect(t.engine.sync({ commits: true })).rejects.toThrow('boom');
+    expect(t.engine.profile()).toMatchObject({ xp: 0, startedAt: null, lastScanAt: null });
+    expect(repo.hasXpEvent(t.db, 'ok1')).toBe(false);
+    t.db.exec('DROP TRIGGER boom');
+    await t.engine.sync({ commits: true });
+    expect(t.engine.profile().xp).toBe(20);
+  });
+
+  it('keeps a notification failure from hiding the committed result', async () => {
+    const t = setup({ notify: () => { throw new Error('ws down'); } });
+    await t.engine.sync();
+    t.s.commits['C:/p/a'] = many(10);
+    await t.engine.sync({ commits: true });
+    expect(t.engine.profile().xp).toBe(100);
+    expect(t.logged).toHaveLength(2);
+    expect(t.events).toHaveLength(1);
+  });
+
+  it('emits after a scan only when events or scan errors changed', async () => {
+    const t = setup({ commits: { 'C:/p/a': new Error('boom') } });
+    await t.engine.sync({ commits: true });
+    expect(t.events).toHaveLength(1); // a new error
+    await t.engine.sync({ commits: true });
+    expect(t.events).toHaveLength(1); // same error
+    t.s.commits['C:/p/a'] = [];
+    await t.engine.sync({ commits: true });
+    expect(t.events).toHaveLength(2); // error cleared
+    await t.engine.sync({ commits: true });
+    expect(t.events).toHaveLength(2);
+    t.s.commits['C:/p/a'] = [commit('n', NOW + 1000)];
+    await t.engine.sync({ commits: true });
+    expect(t.events).toHaveLength(3);
+  });
+
+  it('shares one pending commit scan between quick callers', async () => {
+    const t = setup({ read: async () => { await new Promise((r) => setTimeout(r, 20)); return []; } });
+    const first = t.engine.sync({ commits: true });
+    await new Promise((r) => setTimeout(r, 5));
+    const rest = [1, 2, 3, 4].map(() => t.engine.sync({ commits: true }));
+    await Promise.all([first, ...rest]);
+    expect(t.reads).toHaveLength(2);
+  });
+
+  it('stops between projects and ignores syncs after stop', async () => {
+    let stop = () => {};
+    const t = setup({
+      projects: [proj('a'), proj('b')],
+      read: async (path) => {
+        stop();
+        return path === 'C:/p/a' ? [commit('x', NOW + 1000)] : [];
+      },
+    });
+    stop = t.engine.start();
+    await new Promise((r) => setTimeout(r, 40));
+    expect(t.reads.map((r) => r.path)).toEqual(['C:/p/a']);
+    expect(t.engine.profile().xp).toBe(0);
+    await t.engine.sync({ commits: true });
+    expect(t.reads).toHaveLength(1);
+  });
+});
+
+describe('start()', () => {
+  it('scans at once, every 5 minutes, and on mission and deploy events, until stopped', async () => {
+    vi.useFakeTimers();
+    try {
+      const bus = createBus();
+      const t = setup({ bus });
+      const stop = t.engine.start();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(t.reads).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      expect(t.reads).toHaveLength(2);
+      repo.createMission(t.db, { title: 'm', difficulty: 'easy', column: 'done' }, NOW + 1000);
+      bus.emit({ type: 'missions:updated', data: {} });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(t.engine.profile().xp).toBe(20);
+      t.s.deployments = [{ path: 'C:/p/a', deployment: dep('d1') }];
+      bus.emit({ type: 'deploy:updated', data: { path: 'C:/p/a' } });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(t.engine.profile().xp).toBe(50);
+      expect(t.reads).toHaveLength(2); // events do not read git
+      stop();
+      repo.createMission(t.db, { title: 'm2', difficulty: 'easy', column: 'done' }, NOW + 1000);
+      bus.emit({ type: 'missions:updated', data: {} });
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+      expect(t.engine.profile().xp).toBe(50);
+      expect(t.reads).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('logs a failing background sync', async () => {
+    const t = setup();
+    t.db.exec("CREATE TRIGGER boom BEFORE INSERT ON achievements_unlocked BEGIN SELECT RAISE(ABORT, 'boom'); END");
+    repo.createMission(t.db, { title: 'm', column: 'done' }, NOW + 1000);
+    const stop = t.engine.start();
+    await new Promise((r) => setTimeout(r, 30));
+    stop();
+    expect(t.logged.length).toBeGreaterThan(0);
+  });
+});
+
+describe('achievements', () => {
+  const at = (h: number, m: number) => new Date(2026, 10, 5, h, m, 0).getTime();
+  type Seed = (db: Db) => void;
+  let n = 0;
+  const ev = (db: Db, o: Partial<repo.NewXpEvent>) =>
+    repo.insertXpEvent(db, { sourceKey: `s${n++}`, kind: 'commit', tag: null, label: 'x', projectPath: 'C:/p/a', occurredAt: NOW, day: localDay(o.occurredAt ?? NOW), counted: true, amount: 0, ...o });
+  const times = (k: number, o: Partial<repo.NewXpEvent>, db: Db) => { for (let i = 0; i < k; i++) ev(db, { ...o, occurredAt: (o.occurredAt ?? NOW) + i }); };
+  const days = (k: number, db: Db) => { for (let i = 0; i < k; i++) ev(db, { occurredAt: NOW - i * DAY }); };
+  const projectsOf = (k: number, db: Db) => { for (let i = 0; i < k; i++) ev(db, { projectPath: `C:/p/p${i}` }); };
+
+  // [id, seed that must unlock it, seed one short of it]
+  const table: [string, Seed, Seed][] = [
+    ['commit-1', (db) => times(1, {}, db), () => {}],
+    ['commit-100', (db) => times(100, {}, db), (db) => times(99, {}, db)],
+    ['commit-1000', (db) => times(1000, {}, db), (db) => times(999, {}, db)],
+    ['mission-1', (db) => times(1, { kind: 'mission', tag: 'easy' }, db), () => {}],
+    ['mission-25', (db) => times(25, { kind: 'mission', tag: 'easy' }, db), (db) => times(24, { kind: 'mission', tag: 'easy' }, db)],
+    ['mission-100', (db) => times(100, { kind: 'mission', tag: 'easy' }, db), (db) => times(99, { kind: 'mission', tag: 'easy' }, db)],
+    ['mission-boss', (db) => times(1, { kind: 'mission', tag: 'boss' }, db), (db) => times(3, { kind: 'mission', tag: 'hard' }, db)],
+    ['deploy-1', (db) => times(1, { kind: 'deploy' }, db), () => {}],
+    ['deploy-25', (db) => times(25, { kind: 'deploy' }, db), (db) => times(24, { kind: 'deploy' }, db)],
+    ['streak-7', (db) => days(7, db), (db) => days(6, db)],
+    ['streak-30', (db) => days(30, db), (db) => days(29, db)],
+    ['streak-100', (db) => days(100, db), (db) => days(99, db)],
+    ['night-owl', (db) => ev(db, { occurredAt: at(4, 59) }), (db) => ev(db, { occurredAt: at(5, 0) })],
+    ['early-bird', (db) => ev(db, { occurredAt: at(6, 59) }), (db) => { ev(db, { occurredAt: at(7, 0) }); ev(db, { occurredAt: at(4, 59) }); }],
+    ['projects-5', (db) => projectsOf(5, db), (db) => projectsOf(4, db)],
+    ['level-10', (db) => ev(db, { kind: 'deploy', amount: 4500 }), (db) => ev(db, { kind: 'deploy', amount: 4499 })],
+    ['level-50', (db) => ev(db, { kind: 'deploy', amount: 122500 }), (db) => ev(db, { kind: 'deploy', amount: 122499 })],
+  ];
+
+  const unlockedIds = async (seed: Seed) => {
+    const t = setup();
+    await t.engine.sync();
+    seed(t.db);
+    await t.engine.sync();
+    return { ids: t.engine.profile().achievements.filter((a) => a.unlockedAt !== null).map((a) => a.id), notes: t.notes.map((x) => x.title) };
+  };
+
+  it('covers every achievement of the catalog', () => {
+    expect(table.map((r) => r[0]).sort()).toEqual(ACHIEVEMENTS.map((a) => a.id).sort());
+  });
+
+  it.each(table)('%s unlocks at its target and not one short, notifying once', async (id, yes, no) => {
+    const name = ACHIEVEMENTS.find((a) => a.id === id)!.name;
+    const hit = await unlockedIds(yes);
+    expect(hit.ids).toContain(id);
+    expect(hit.notes.filter((x) => x === `Conquista: ${name}`)).toHaveLength(1);
+    expect((await unlockedIds(no)).ids).not.toContain(id);
+  });
+
+  it('keeps the hour edges apart: 4:59 owl, 5:00 and 6:59 bird, 7:00 neither', async () => {
+    const ids = async (h: number, m: number) => (await unlockedIds((db) => ev(db, { occurredAt: at(h, m) }))).ids.filter((i) => i === 'night-owl' || i === 'early-bird');
+    expect(await ids(4, 59)).toEqual(['night-owl']);
+    expect(await ids(5, 0)).toEqual(['early-bird']);
+    expect(await ids(6, 59)).toEqual(['early-bird']);
+    expect(await ids(7, 0)).toEqual([]);
+  });
+
+  it('unlocks nothing from history', async () => {
+    const t = setup({ commits: { 'C:/p/a': [commit('old', NOW - DAY)] } });
+    repo.createMission(t.db, { title: 'old', difficulty: 'boss', column: 'done' }, NOW - DAY);
+    await t.engine.sync({ commits: true });
+    expect(t.engine.profile().achievements.every((a) => a.unlockedAt === null)).toBe(true);
+    expect(t.engine.profile().xp).toBe(0);
   });
 });
