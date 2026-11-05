@@ -2,6 +2,8 @@ import { relative, resolve } from 'node:path';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { MissionColumn, MissionCreate, MissionPatch, Project } from '../../shared/types.ts';
 import { guardExisting } from '../files/guard.ts';
+import { missionCommits } from './commits.ts';
+import { scanTodos, titleFromTodo } from './todos.ts';
 import { pathKey } from '../paths.ts';
 import * as repo from '../repo.ts';
 import type { Services } from '../services.ts';
@@ -133,5 +135,71 @@ export function registerMissionRoutes(app: FastifyInstance, s: Services): void {
     if (!m) return notFound(reply);
     changed();
     return m;
+  });
+
+  const noRg = (reply: FastifyReply) => reply.code(503).send({ error: 'rg_unavailable', message: s.files?.rgError ?? 'Busca indisponível' });
+  const missing = (reply: FastifyReply) => reply.code(404).send({ error: 'unknown_project', message: 'Projeto indisponível.' });
+  const failed = (reply: FastifyReply, e: unknown) => reply.code(502).send({ error: 'read_failed', message: e instanceof Error ? e.message : String(e) });
+
+  app.get<Id>('/api/missions/:id/commits', { schema: { params: idParams } }, async (req, reply) => {
+    const m = repo.getMission(db, req.params.id);
+    if (!m) return notFound(reply);
+    const p = project(m.projectPath);
+    if (!p?.hasGit) return [];
+    try {
+      return await missionCommits(p.path, m.id);
+    } catch (e) {
+      return failed(reply, e);
+    }
+  });
+
+  app.get<{ Querystring: { project?: string } }>('/api/missions/todos', async (req, reply) => {
+    const p = project(req.query.project);
+    if (!p) return missing(reply);
+    const rg = s.files?.rg;
+    if (!rg) return noRg(reply);
+    try {
+      const r = await scanTodos(rg, p.path);
+      const handled = repo.handledTodos(db, p.path);
+      return { todos: r.todos.filter((t) => !handled.has(t.hash)), truncated: r.truncated };
+    } catch (e) {
+      return failed(reply, e);
+    }
+  });
+
+  const pathField = { type: 'string', minLength: 1, maxLength: 260 } as const;
+  const hashField = { type: 'string', pattern: '^[0-9a-f]{64}$' } as const;
+
+  app.post<{ Body: { project: string; file: string; hash: string } }>('/api/missions/todos/convert', {
+    schema: { body: { type: 'object', required: ['project', 'file', 'hash'], additionalProperties: strict, properties: { project: pathField, file: pathField, hash: hashField } } },
+  }, async (req, reply) => {
+    const p = project(req.body.project);
+    if (!p) return missing(reply);
+    const rg = s.files?.rg;
+    if (!rg) return noRg(reply);
+    const gone = () => reply.code(409).send({ error: 'todo_gone', message: 'Este TODO mudou. A lista foi atualizada.' });
+    if (repo.handledTodos(db, p.path).has(req.body.hash)) return gone();
+    const g = await guardExisting(resolve(p.path, req.body.file), [p.path]);
+    if (!g.ok) return gone();
+    let t;
+    try {
+      t = (await scanTodos(rg, p.path, g.path)).todos.find((x) => x.hash === req.body.hash);
+    } catch (e) {
+      return failed(reply, e);
+    }
+    if (!t) return gone();
+    const m = repo.createMission(db, { title: titleFromTodo(t.text, t.file), description: `${t.file}:${t.line}`, projectPath: p.path, sourceHash: t.hash });
+    changed();
+    return reply.code(201).send(m);
+  });
+
+  app.post<{ Body: { project: string; hash: string } }>('/api/missions/todos/dismiss', {
+    schema: { body: { type: 'object', required: ['project', 'hash'], additionalProperties: strict, properties: { project: pathField, hash: hashField } } },
+  }, async (req, reply) => {
+    const p = project(req.body.project);
+    if (!p) return missing(reply);
+    repo.dismissTodo(db, p.path, req.body.hash);
+    changed();
+    return reply.code(204).send();
   });
 }
