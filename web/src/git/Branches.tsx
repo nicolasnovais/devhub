@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { GitBranch } from '../../../shared/types.ts';
 import { api } from '../lib/api.ts';
-import { GitError } from './CommitBox.tsx';
 import { useGit } from './store.ts';
 
 export function Branches() {
@@ -28,7 +27,6 @@ export function Branches() {
   );
   return (
     <div className="git-pane git-branches">
-      <GitError />
       <div className="git-new-branch">
         <input aria-label="Nova branch" placeholder="Nova branch" value={name} onChange={(e) => setName(e.target.value)} />
         <select aria-label="A partir de" value={from} onChange={(e) => setFrom(e.target.value)}>

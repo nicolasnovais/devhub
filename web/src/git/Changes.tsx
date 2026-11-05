@@ -1,7 +1,7 @@
 import { lazy, Suspense } from 'react';
 import type { GitFile } from '../../../shared/types.ts';
 import { api } from '../lib/api.ts';
-import { CommitBox, GitError } from './CommitBox.tsx';
+import { CommitBox } from './CommitBox.tsx';
 import { useGit } from './store.ts';
 
 const DiffPane = lazy(() => import('./DiffPane.tsx'));
@@ -50,12 +50,11 @@ function Diff() {
 
 export function Changes() {
   const { path, status, run, busy } = useGit();
-  if (!status) return <div className="git-pane"><GitError /></div>;
+  if (!status) return <div className="git-pane" />;
   const unstaged = [...status.unstaged, ...status.untracked];
   return (
     <div className="git-pane git-changes">
       <div className="git-lists">
-        <GitError />
         {status.conflicted.length > 0 && <ul className="git-conflicts">{status.conflicted.map((f) => <li key={f.path}>{f.path}</li>)}</ul>}
         <section data-testid="git-staged">
           <h4>Staged ({status.staged.length})</h4>

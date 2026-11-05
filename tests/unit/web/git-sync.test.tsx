@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const api = vi.hoisted(() => ({
@@ -74,6 +74,17 @@ describe('SyncBar', () => {
   });
 });
 
+describe('SyncBar errors', () => {
+  it('shows a failed push message from the bar alone', async () => {
+    api.gitPushPreview.mockResolvedValue(preview);
+    api.gitPush.mockRejectedValue(new Error('rejeitado pelo remoto'));
+    render(<SyncBar />);
+    fireEvent.click(screen.getByRole('button', { name: 'Push' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Confirmar push' })).getByRole('button', { name: 'Enviar' }));
+    expect((await screen.findAllByRole('alert')).map((a) => a.textContent).join(' ')).toContain('rejeitado pelo remoto');
+  });
+});
+
 describe('PushDialog', () => {
   const open = async (p: unknown = preview) => {
     api.gitPushPreview.mockResolvedValue(p);
@@ -111,6 +122,24 @@ describe('PushDialog', () => {
     await waitFor(() => expect(api.gitPush).toHaveBeenCalledWith('C:\\p', 'alpha'));
   });
 
+  it('closes the dialog and pushes nothing when the repo changes', async () => {
+    const d = await open();
+    act(() => useGit.setState({ path: 'C:\\q' }));
+    expect(screen.queryByRole('dialog', { name: 'Confirmar push' })).toBeNull();
+    expect(d.isConnected).toBe(false);
+    expect(api.gitPush).not.toHaveBeenCalled();
+  });
+
+  it('ignores a preview that resolves after the repo changed', async () => {
+    let resolve!: (p: unknown) => void;
+    api.gitPushPreview.mockReturnValue(new Promise((r) => { resolve = r; }));
+    render(<SyncBar />);
+    fireEvent.click(screen.getByRole('button', { name: 'Push' }));
+    act(() => useGit.setState({ path: 'C:\\q' }));
+    await act(async () => resolve(preview));
+    expect(screen.queryByRole('dialog', { name: 'Confirmar push' })).toBeNull();
+  });
+
   it('cancels without pushing', async () => {
     const d = await open();
     fireEvent.click(within(d).getByRole('button', { name: 'Cancelar' }));
@@ -131,6 +160,28 @@ describe('History', () => {
     expect(await screen.findByText('last')).toBeTruthy();
     expect(api.gitLog).toHaveBeenLastCalledWith('C:\\p', 50);
     expect(screen.queryByRole('button', { name: 'Carregar mais' })).toBeNull();
+  });
+
+  it('shows an error, not the empty state, when the log fails', async () => {
+    api.gitLog.mockRejectedValue(new Error('boom'));
+    render(<History />);
+    expect(await screen.findByText('Não foi possível ler o histórico.')).toBeTruthy();
+    expect(screen.getByText(/boom/)).toBeTruthy();
+    expect(screen.queryByText('Nenhum commit ainda.')).toBeNull();
+  });
+
+  it('keeps the latest commit when an older show resolves late', async () => {
+    const mk = (i: number) => ({ hash: 'h' + i, short: 's' + i, subject: 'c' + i, author: 'A', date: 1 });
+    api.gitLog.mockResolvedValue([mk(0), mk(1)]);
+    let slow!: (v: unknown) => void;
+    api.gitShow.mockReturnValueOnce(new Promise((r) => { slow = r; })).mockResolvedValueOnce({ commit: mk(1), patch: '+second', truncated: false });
+    render(<History />);
+    fireEvent.click(await screen.findByText('c0'));
+    fireEvent.click(screen.getByText('c1'));
+    expect(await screen.findByText(/second/)).toBeTruthy();
+    await act(async () => slow({ commit: mk(0), patch: '+first', truncated: false }));
+    expect(screen.queryByText(/first/)).toBeNull();
+    expect(screen.getByText(/second/)).toBeTruthy();
   });
 
   it('shows the empty state', async () => {
