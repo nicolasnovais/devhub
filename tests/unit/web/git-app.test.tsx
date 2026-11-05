@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const api = vi.hoisted(() => ({ gitStatus: vi.fn(), gitFetch: vi.fn(), gitDiff: vi.fn() }));
+const api = vi.hoisted(() => ({ gitStatus: vi.fn(), gitFetch: vi.fn(), gitDiff: vi.fn(), gitLog: vi.fn(), gitBranches: vi.fn() }));
 vi.mock('../../../web/src/lib/api.ts', async (orig) => ({ ...(await orig<object>()), api }));
 
 import type { Project } from '../../../shared/types.ts';
@@ -17,6 +17,8 @@ const proj = (name: string, o: Partial<Project> = {}): Project => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  api.gitLog.mockResolvedValue([]);
+  api.gitBranches.mockResolvedValue([]);
   api.gitStatus.mockResolvedValue({ branch: 'main', upstream: 'origin/main', ahead: 0, behind: 0, hasOrigin: true, hasCommits: true, operation: null, staged: [], unstaged: [], untracked: [], conflicted: [] });
   api.gitFetch.mockResolvedValue({ output: '' });
   useGit.getState().clear();
