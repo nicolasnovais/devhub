@@ -10,19 +10,22 @@ function FileRow({ f, staged }: { f: GitFile; staged: boolean }) {
   const { path, selected, pick, run, busy } = useGit();
   const on = selected?.file === f.path && selected.staged === staged;
   const act = staged ? 'Unstage' : 'Stage';
+  // A rename touches two paths in the index: the new one alone would leave the old one's deletion behind.
+  const files = f.status === 'R' && f.oldPath ? [f.path, f.oldPath] : [f.path];
   return (
     <li className={on ? 'on' : ''}>
       <button className={`git-file st-${f.status === '?' ? 'u' : f.status.toLowerCase()}`} onClick={() => void pick(f.path, staged)}>
         <b>{f.status === '?' ? 'U' : f.status}</b> <span>{f.path}</span>
       </button>
-      <button className="btn ghost" aria-label={`${act} ${f.path}`} disabled={!!busy} onClick={() => void run(act, () => (staged ? api.gitUnstage(path!, [f.path]) : api.gitStage(path!, [f.path])))}>{staged ? '−' : '+'}</button>
+      <button className="btn ghost" aria-label={`${act} ${f.path}`} disabled={!!busy} onClick={() => void run(act, () => (staged ? api.gitUnstage(path!, files) : api.gitStage(path!, files)))}>{staged ? '−' : '+'}</button>
     </li>
   );
 }
 
 function Diff() {
-  const { path, diff, selected, run, busy } = useGit();
+  const { path, diff, diffError, selected, run, busy } = useGit();
   if (!selected) return <p className="sub">Escolha um arquivo para ver o diff.</p>;
+  if (diffError) return <p className="git-error" role="alert"><strong>Não foi possível ler o diff.</strong> <span>{diffError}</span></p>;
   if (!diff) return <p className="sub">Carregando…</p>;
   const { file, staged, diffHash } = diff;
   return (

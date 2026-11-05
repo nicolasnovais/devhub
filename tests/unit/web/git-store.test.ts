@@ -50,6 +50,47 @@ describe('git store', () => {
     expect(useGit.getState().diff).toBeNull();
   });
 
+  it('keeps the status, the first error and the draft when a refresh fails', async () => {
+    await useGit.getState().select('C:\\p');
+    useGit.getState().setDraft('C:\\p', 'feat: rascunho');
+    const before = useGit.getState().status;
+    api.gitStatus.mockRejectedValue(new Error('status caiu'));
+    await useGit.getState().refresh();
+    expect(useGit.getState().status).toBe(before);
+    expect(useGit.getState().error).toMatchObject({ title: 'Status', message: 'status caiu' });
+    expect(useGit.getState().drafts['c:\\p']).toBe('feat: rascunho');
+    await useGit.getState().run('Commit', async () => { throw new ApiError(400, 'hook falhou', { output: 'x' }); });
+    expect(useGit.getState().status).toBe(before);
+    expect(useGit.getState().error).toMatchObject({ title: 'Commit', message: 'hook falhou', output: 'x' });
+  });
+
+  it('keeps drafts per repository, ignoring path case', async () => {
+    useGit.getState().setDraft('C:\\P', 'um');
+    useGit.getState().setDraft('C:\\q', 'dois');
+    await useGit.getState().select('C:\\q');
+    await useGit.getState().select('c:\\p');
+    expect(useGit.getState().drafts).toEqual({ 'c:\\p': 'um', 'c:\\q': 'dois' });
+  });
+
+  it('clears the progress and bumps the revision when an operation ends', async () => {
+    await useGit.getState().select('C:\\p');
+    const { revision } = useGit.getState();
+    useGit.setState({ progress: 'Receiving objects: 50%' });
+    await useGit.getState().run('Fetch', async () => {});
+    expect(useGit.getState()).toMatchObject({ progress: null, revision: revision + 1 });
+    await useGit.getState().run('Fetch', async () => { throw new Error('x'); });
+    expect(useGit.getState().revision).toBe(revision + 2);
+  });
+
+  it('keeps a failed diff read as an error and drops it on the next good read', async () => {
+    await useGit.getState().select('C:\\p');
+    api.gitDiff.mockRejectedValueOnce(new Error('diff caiu'));
+    await useGit.getState().pick('a.ts', false);
+    expect(useGit.getState()).toMatchObject({ diff: null, diffError: 'diff caiu' });
+    await useGit.getState().pick('a.ts', false);
+    expect(useGit.getState()).toMatchObject({ diff: { file: 'a.ts' }, diffError: null });
+  });
+
   it('run reports an error with the git output and always clears busy', async () => {
     await useGit.getState().select('C:\\p');
     await useGit.getState().run('Commit', async () => { throw new ApiError(400, 'falhou', { output: 'hook-says-no' }); });

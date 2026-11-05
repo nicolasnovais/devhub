@@ -12,19 +12,25 @@ export function SyncBar() {
   const { path, status, busy, progress, error, run, refresh } = useGit();
   // The preview belongs to the repo it was made for.
   const [pending, setPending] = useState<{ path: string; preview: PushPreview } | null>(null);
-  useEffect(() => setPending(null), [path]);
+  // What the dialog listed is out of date once either of these moves.
+  useEffect(() => setPending(null), [path, status?.branch, status?.ahead]);
   if (!path || !status) return <><div className="git-sync"><span data-testid="git-branch">…</span></div><GitError /></>;
   const preview = pending?.path === path ? pending.preview : null;
   const blocked = locked(status) || !!busy;
   const openTerminal = () => void newTerminalTab({ cwd: path, projectPath: path });
-  const askPush = () => void run('Push', async () => {
-    const p = await api.gitPushPreview(path);
-    if (useGit.getState().path === path) setPending({ path, preview: p });
-  });
+  const askPush = async () => {
+    let p = null as PushPreview | null;
+    await run('Push', async () => {
+      p = await api.gitPushPreview(path);
+    });
+    // Opened only now: the refresh at the end of run must not count as a change under the dialog.
+    if (p && useGit.getState().path === path) setPending({ path, preview: p });
+  };
   const send = (name: string | undefined) => {
     if (!pending || pending.path !== path) return;
+    const { branch, target, head } = pending.preview;
     setPending(null);
-    void run('Push', () => api.gitPush(path, name));
+    void run('Push', () => api.gitPush(path, name, { expectedBranch: branch, expectedTarget: target, expectedHead: head }));
   };
   return (
     <>
@@ -35,7 +41,7 @@ export function SyncBar() {
         <button className="btn ghost" disabled={!!busy} onClick={() => void refresh()}>Atualizar</button>
         {status.hasOrigin && <button className="btn ghost" disabled={!!busy} onClick={() => void run('Fetch', () => api.gitFetch(path))}>Fetch</button>}
         {status.hasOrigin && <button className="btn ghost" disabled={blocked} onClick={() => void run('Pull', () => api.gitPull(path))}>Pull</button>}
-        {status.hasOrigin && <button className="btn" disabled={blocked || !status.branch} onClick={askPush}>Push</button>}
+        {status.hasOrigin && <button className="btn" disabled={blocked || !status.branch} onClick={() => void askPush()}>Push</button>}
       </div>
       <GitError />
       {status.operation && (

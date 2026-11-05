@@ -32,6 +32,9 @@ async function req<T>(method: string, path: string, body?: unknown): Promise<T> 
   return (res.status === 204 ? undefined : await res.json()) as T;
 }
 
+/** What the push dialog showed; the server refuses the push when it no longer holds. */
+export type PushExpected = { expectedBranch: string; expectedTarget: string; expectedHead: string };
+
 const enc = encodeURIComponent;
 export const rawUrl = (path: string): string => `/api/files/raw?path=${enc(path)}`;
 
@@ -90,7 +93,7 @@ export const api = {
   gitUnstageHunk: (path: string, file: string, hunk: number, diffHash: string) => req<void>('POST', '/api/git/unstage-hunk', { path, file, hunk, diffHash }),
   gitCommit: (path: string, message: string) => req<GitOutput>('POST', '/api/git/commit', { path, message }),
   gitPushPreview: (path: string) => req<PushPreview>('GET', `/api/git/push-preview?path=${enc(path)}`),
-  gitPush: (path: string, confirmName?: string) => req<GitOutput>('POST', '/api/git/push', { path, ...(confirmName === undefined ? {} : { confirmName }) }),
+  gitPush: (path: string, confirmName: string | undefined, expected: PushExpected) => req<GitOutput>('POST', '/api/git/push', { path, ...(confirmName === undefined ? {} : { confirmName }), ...expected }),
   gitPull: (path: string) => req<GitOutput>('POST', '/api/git/pull', { path }),
   gitFetch: (path: string) => req<GitOutput>('POST', '/api/git/fetch', { path }),
   gitLog: (path: string, skip: number) => req<GitCommit[]>('GET', `/api/git/log?path=${enc(path)}&skip=${skip}`),

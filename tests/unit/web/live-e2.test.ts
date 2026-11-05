@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
 import { emptyTelemetry, type PtySessionInfo } from '../../../shared/types.ts';
+import { useGit } from '../../../web/src/git/store.ts';
 import { handleEvent } from '../../../web/src/lib/live.ts';
 import { projectByPath, samePath, useProjects } from '../../../web/src/projects/store.ts';
 import { usePty } from '../../../web/src/pty/store.ts';
@@ -15,6 +16,16 @@ beforeEach(() => {
 const session = { id: 's', projectPath: null, cwd: 'C:\\', shell: 'powershell', title: 't', script: null, state: 'running', exitCode: null, hasChildren: false, clients: 0, createdAt: 0 } as PtySessionInfo;
 
 describe('handleEvent', () => {
+  it('shows git progress only while an operation runs', () => {
+    useGit.setState({ path: 'C:\\p', busy: null, progress: null });
+    handleEvent({ type: 'git:progress', data: { path: 'C:\\p', op: 'fetch', line: 'late' } });
+    expect(useGit.getState().progress).toBeNull();
+    useGit.setState({ busy: 'Fetch' });
+    handleEvent({ type: 'git:progress', data: { path: 'c:\\P', op: 'fetch', line: 'now' } });
+    expect(useGit.getState().progress).toBe('now');
+    useGit.setState({ path: null, busy: null, progress: null });
+  });
+
   it('routes every E2 event to its store', () => {
     handleEvent({ type: 'telemetry', data: emptyTelemetry({ cpu: 7 }) });
     handleEvent({ type: 'projects', data: { roots: [{ path: 'C:\\Code', ok: true }], projects: [] } });

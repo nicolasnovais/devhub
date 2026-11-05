@@ -7,6 +7,7 @@ const PAGE = 50;
 
 export function History() {
   const path = useGit((s) => s.path)!;
+  const revision = useGit((s) => s.revision);
   const [commits, setCommits] = useState<GitCommit[] | null>(null);
   const [more, setMore] = useState(false);
   const [detail, setDetail] = useState<GitCommitDetail | null>(null);
@@ -14,12 +15,17 @@ export function History() {
   // Bumped on every repo change and every commit click, so a stale response is dropped.
   const epoch = useRef(0);
   const showToken = useRef(0);
+  const shownPath = useRef<string | null>(null);
   const fail = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
   useEffect(() => {
     const mine = ++epoch.current;
     showToken.current++;
-    setCommits(null);
-    setDetail(null);
+    if (shownPath.current !== path) {
+      // A reload of the same repo keeps the list and the open commit on screen.
+      shownPath.current = path;
+      setCommits(null);
+      setDetail(null);
+    }
     setError(null);
     void api.gitLog(path, 0).then((c) => {
       if (epoch.current !== mine) return;
@@ -27,11 +33,11 @@ export function History() {
       setMore(c.length === PAGE);
     }, (e) => {
       if (epoch.current !== mine) return;
-      setCommits([]);
+      setCommits((cur) => cur ?? []);
       fail(e);
     });
     return () => { epoch.current++; };
-  }, [path]);
+  }, [path, revision]);
   if (error && !commits?.length) return <div className="git-pane"><p className="git-error" role="alert"><strong>Não foi possível ler o histórico.</strong> <span>{error}</span></p></div>;
   if (!commits) return <div className="git-pane"><p className="sub">Carregando…</p></div>;
   if (!commits.length) return <div className="git-pane"><p className="sub">Nenhum commit ainda.</p></div>;

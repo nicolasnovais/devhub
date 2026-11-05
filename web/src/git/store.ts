@@ -16,6 +16,11 @@ type GitStore = {
   progress: string | null;
   selected: Selected | null;
   diff: GitDiff | null;
+  diffError: string | null;
+  /** Commit messages being written, by lowercase repository path. */
+  drafts: Record<string, string>;
+  /** Bumped when a `run` ends, so History and Branches know to read again. */
+  revision: number;
   clear(): void;
   select(path: string): Promise<void>;
   setTab(t: GitTab): void;
@@ -24,10 +29,12 @@ type GitStore = {
   /** Runs a write with the busy state, then refreshes. Resolves true when it worked. */
   run(label: string, fn: () => Promise<unknown>): Promise<boolean>;
   dismiss(): void;
+  setDraft(path: string, text: string): void;
 };
 
 const lastFetch = new Map<string, number>();
-const blank = { path: null, status: null, error: null, busy: null, progress: null, selected: null, diff: null };
+const blank = { path: null, status: null, error: null, busy: null, progress: null, selected: null, diff: null, diffError: null, drafts: {}, revision: 0 };
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export const useGit = create<GitStore>((set, get) => ({
   ...blank,
@@ -37,7 +44,7 @@ export const useGit = create<GitStore>((set, get) => ({
     set({ ...blank, tab: 'changes' });
   },
   async select(path) {
-    set({ path, status: null, selected: null, diff: null, error: null, progress: null });
+    set({ path, status: null, selected: null, diff: null, diffError: null, error: null, progress: null });
     await get().refresh();
     const s = get().status;
     const key = path.toLowerCase();
@@ -54,7 +61,8 @@ export const useGit = create<GitStore>((set, get) => ({
     try {
       status = await api.gitStatus(path);
     } catch (e) {
-      if (get().path === path) set({ status: null, error: { title: 'Status', message: e instanceof Error ? e.message : String(e), output: '' } });
+      // The last status stays on screen: dropping it would unmount the commit box and hide a failure already shown.
+      if (get().path === path && !get().error) set({ error: { title: 'Status', message: message(e), output: '' } });
       return;
     }
     if (get().path !== path) return; // the selection moved on while this read ran
@@ -63,17 +71,22 @@ export const useGit = create<GitStore>((set, get) => ({
     if (!sel) return;
     const list = sel.staged ? status.staged : [...status.unstaged, ...status.untracked];
     if (list.some((f) => f.path === sel.file)) await get().pick(sel.file, sel.staged);
-    else set({ selected: null, diff: null });
+    else set({ selected: null, diff: null, diffError: null });
   },
   async pick(file, staged) {
     const path = get().path;
     if (!path) return;
     set({ selected: { file, staged } });
-    const diff = await api.gitDiff(path, file, staged).catch(() => null);
+    let diffError: string | null = null;
+    const diff = await api.gitDiff(path, file, staged).catch((e: unknown) => {
+      diffError = message(e);
+      return null;
+    });
     const sel = get().selected;
     if (get().path === path && sel?.file === file && sel.staged === staged) {
       // A refresh must not rebuild the merge view when nothing changed.
-      if (!diff || diff.diffHash !== get().diff?.diffHash || diff.newText !== get().diff?.newText) set({ diff });
+      const shown = get().diff;
+      if (!diff || !shown || diff.diffHash !== shown.diffHash || diff.newText !== shown.newText) set({ diff, diffError });
     }
   },
   async run(label, fn) {
@@ -83,12 +96,13 @@ export const useGit = create<GitStore>((set, get) => ({
       return true;
     } catch (e) {
       const output = e instanceof ApiError ? ((e.data as { output?: string } | null)?.output ?? '') : '';
-      set({ error: { title: label, message: e instanceof Error ? e.message : String(e), output } });
+      set({ error: { title: label, message: message(e), output } });
       return false;
     } finally {
-      set({ busy: null });
+      set((s) => ({ busy: null, progress: null, revision: s.revision + 1 }));
       await get().refresh();
     }
   },
   dismiss: () => set({ error: null }),
+  setDraft: (path, text) => set((s) => ({ drafts: { ...s.drafts, [path.toLowerCase()]: text } })),
 }));

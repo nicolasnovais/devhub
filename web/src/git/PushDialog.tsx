@@ -5,6 +5,7 @@ export function PushDialog({ preview, onCancel, onSend }: { preview: PushPreview
   const [name, setName] = useState('');
   const { guard } = preview;
   const production = guard.level === 'production';
+  const hidden = preview.total - preview.commits.length;
   return (
     <div className="git-push" role="dialog" aria-label="Confirmar push">
       <h3>Push para {preview.remote}/{preview.target}</h3>
@@ -14,6 +15,7 @@ export function PushDialog({ preview, onCancel, onSend }: { preview: PushPreview
       {preview.commits.length === 0 ? <p className="sub">Nenhum commit novo.</p> : (
         <ul className="git-push-list">{preview.commits.map((c) => <li key={c.hash}><code>{c.short}</code> {c.subject}</li>)}</ul>
       )}
+      {hidden > 0 && <p className="sub">+{hidden} {hidden === 1 ? 'commit' : 'commits'}</p>}
       {production && (
         <label className="field"><span>Nome do projeto</span>
           <input aria-label="Nome do projeto" value={name} autoComplete="off" onChange={(e) => setName(e.target.value)} />

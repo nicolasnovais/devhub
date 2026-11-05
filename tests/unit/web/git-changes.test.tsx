@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const api = vi.hoisted(() => ({
@@ -49,6 +49,18 @@ describe('Changes', () => {
     await waitFor(() => expect(api.gitUnstage).toHaveBeenCalledWith('C:\\p', ['s.ts']));
   });
 
+  it('unstages both sides of a rename', async () => {
+    const renamed = { ...(status as object), staged: [{ path: 'new.ts', oldPath: 'old.ts', status: 'R' }, { path: 'copy.ts', oldPath: 's.ts', status: 'C' }] } as never;
+    api.gitStatus.mockResolvedValue(renamed);
+    useGit.setState({ status: renamed });
+    render(<Changes />);
+    fireEvent.click(screen.getByRole('button', { name: 'Unstage new.ts' }));
+    await waitFor(() => expect(api.gitUnstage).toHaveBeenCalledWith('C:\\p', ['new.ts', 'old.ts']));
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Unstage copy.ts' }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole('button', { name: 'Unstage copy.ts' }));
+    await waitFor(() => expect(api.gitUnstage).toHaveBeenLastCalledWith('C:\\p', ['copy.ts']));
+  });
+
   it('stages everything with one button', async () => {
     render(<Changes />);
     fireEvent.click(screen.getByRole('button', { name: 'Stage tudo' }));
@@ -67,6 +79,14 @@ describe('Changes', () => {
     render(<Changes />);
     expect(screen.queryByRole('button', { name: /trecho/ })).toBeNull();
     expect(screen.getByText('Arquivo binário: só stage inteiro.')).toBeTruthy();
+  });
+
+  it('shows a failed diff read instead of loading forever', async () => {
+    api.gitDiff.mockRejectedValue(new Error('diff caiu'));
+    render(<Changes />);
+    fireEvent.click(screen.getByText('u.ts'));
+    expect((await screen.findByRole('alert')).textContent).toContain('diff caiu');
+    expect(screen.queryByText('Carregando…')).toBeNull();
   });
 
   it('warns about a too large diff', () => {
@@ -111,6 +131,27 @@ describe('CommitBox', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Commit' }));
     expect(await screen.findByText(/hook-says-no/)).toBeTruthy();
     expect(box.value).toBe('feat: x');
+  });
+
+  it('keeps the message across an unmount and per repository', () => {
+    const first = render(<CommitBox />);
+    fireEvent.change(screen.getByLabelText('Mensagem do commit'), { target: { value: 'feat: rascunho' } });
+    first.unmount();
+    const second = render(<CommitBox />);
+    expect((screen.getByLabelText('Mensagem do commit') as HTMLTextAreaElement).value).toBe('feat: rascunho');
+    act(() => useGit.setState({ path: 'C:\\q' }));
+    expect((screen.getByLabelText('Mensagem do commit') as HTMLTextAreaElement).value).toBe('');
+    act(() => useGit.setState({ path: 'c:\\P' }));
+    expect((screen.getByLabelText('Mensagem do commit') as HTMLTextAreaElement).value).toBe('feat: rascunho');
+    second.unmount();
+  });
+
+  it('keeps the message when a status read fails', async () => {
+    render(<Changes />);
+    fireEvent.change(screen.getByLabelText('Mensagem do commit'), { target: { value: 'feat: rascunho' } });
+    api.gitStatus.mockRejectedValue(new Error('status caiu'));
+    await act(() => useGit.getState().refresh());
+    expect((screen.getByLabelText('Mensagem do commit') as HTMLTextAreaElement).value).toBe('feat: rascunho');
   });
 
   it('is blocked during an operation and on a detached head', () => {

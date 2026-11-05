@@ -20,8 +20,9 @@ const base = {
   staged: [], unstaged: [], untracked: [], conflicted: [],
 };
 const status = base as never;
+const expected = { expectedBranch: 'main', expectedTarget: 'main', expectedHead: 'f00d' };
 const preview = {
-  remote: 'origin', branch: 'main', target: 'main', setUpstream: false,
+  remote: 'origin', branch: 'main', target: 'main', head: 'f00d', setUpstream: false, total: 1,
   commits: [{ hash: 'h', short: 'abc', subject: 'feat: x', author: 'A', date: 1 }],
   guard: { level: 'normal', projectName: 'alpha', productionBranch: 'main' },
 };
@@ -100,7 +101,7 @@ describe('PushDialog', () => {
     expect(d.textContent).toContain('origin/main');
     expect(d.textContent).toContain('feat: x');
     fireEvent.click(within(d).getByRole('button', { name: 'Enviar' }));
-    await waitFor(() => expect(api.gitPush).toHaveBeenCalledWith('C:\\p', undefined));
+    await waitFor(() => expect(api.gitPush).toHaveBeenCalledWith('C:\\p', undefined, expected));
   });
 
   it('warns about a preview deploy without asking for the name', async () => {
@@ -119,7 +120,7 @@ describe('PushDialog', () => {
     fireEvent.change(within(d).getByLabelText('Nome do projeto'), { target: { value: 'alpha' } });
     expect(send.disabled).toBe(false);
     fireEvent.click(send);
-    await waitFor(() => expect(api.gitPush).toHaveBeenCalledWith('C:\\p', 'alpha'));
+    await waitFor(() => expect(api.gitPush).toHaveBeenCalledWith('C:\\p', 'alpha', expected));
   });
 
   it('closes the dialog and pushes nothing when the repo changes', async () => {
@@ -138,6 +139,42 @@ describe('PushDialog', () => {
     act(() => useGit.setState({ path: 'C:\\q' }));
     await act(async () => resolve(preview));
     expect(screen.queryByRole('dialog', { name: 'Confirmar push' })).toBeNull();
+  });
+
+  it('closes when the branch changes while open', async () => {
+    await open();
+    act(() => useGit.setState({ status: { ...base, branch: 'other' } as never }));
+    expect(screen.queryByRole('dialog', { name: 'Confirmar push' })).toBeNull();
+    expect(api.gitPush).not.toHaveBeenCalled();
+  });
+
+  it('closes when the commits ahead change while open', async () => {
+    await open();
+    act(() => useGit.setState({ status: { ...base, ahead: 3 } as never }));
+    expect(screen.queryByRole('dialog', { name: 'Confirmar push' })).toBeNull();
+  });
+
+  it('stays open across a status with the same branch and ahead', async () => {
+    await open();
+    act(() => useGit.setState({ status: { ...base, behind: 1 } as never }));
+    expect(screen.queryByRole('dialog', { name: 'Confirmar push' })).toBeTruthy();
+  });
+
+  it('opens even when the refresh that follows the preview moves ahead', async () => {
+    api.gitStatus.mockResolvedValue({ ...base, ahead: 5 });
+    const d = await open();
+    expect(d.textContent).toContain('feat: x');
+  });
+
+  it('shows how many commits the list left out', async () => {
+    const commits = Array.from({ length: 200 }, (_, i) => ({ hash: `h${i}`, short: `s${i}`, subject: `c${i}`, author: 'A', date: 1 }));
+    const d = await open({ ...preview, commits, total: 212 });
+    expect(d.textContent).toContain('+12');
+  });
+
+  it('shows no count when the list is complete', async () => {
+    const d = await open();
+    expect(d.textContent).not.toMatch(/\+\d/);
   });
 
   it('cancels without pushing', async () => {
@@ -184,6 +221,28 @@ describe('History', () => {
     expect(screen.getByText(/second/)).toBeTruthy();
   });
 
+  it('reloads after a sync and keeps the open commit', async () => {
+    const c = { hash: 'h', short: 's', subject: 'old', author: 'A', date: 1 };
+    api.gitLog.mockResolvedValueOnce([c]).mockResolvedValueOnce([{ ...c, hash: 'n', subject: 'pulled' }, c]);
+    api.gitShow.mockResolvedValue({ commit: c, patch: '+kept', truncated: false });
+    render(<History />);
+    fireEvent.click(await screen.findByText('old'));
+    expect(await screen.findByText(/kept/)).toBeTruthy();
+    await act(() => useGit.getState().run('Pull', async () => {}));
+    expect(await screen.findByText('pulled')).toBeTruthy();
+    expect(screen.getByText(/kept/)).toBeTruthy();
+  });
+
+  it('keeps the list when a reload fails', async () => {
+    const c = { hash: 'h', short: 's', subject: 'old', author: 'A', date: 1 };
+    api.gitLog.mockResolvedValueOnce([c]).mockRejectedValueOnce(new Error('boom'));
+    render(<History />);
+    await screen.findByText('old');
+    await act(() => useGit.getState().run('Pull', async () => {}));
+    expect(await screen.findByText(/boom/)).toBeTruthy();
+    expect(screen.getByText('old')).toBeTruthy();
+  });
+
   it('shows the empty state', async () => {
     api.gitLog.mockResolvedValue([]);
     render(<History />);
@@ -204,6 +263,14 @@ describe('Branches', () => {
     render(<Branches />);
     fireEvent.click(await screen.findByRole('button', { name: 'Trocar para dev' }));
     await waitFor(() => expect(api.gitSwitch).toHaveBeenCalledWith('C:\\p', 'dev'));
+  });
+
+  it('reloads after a sync', async () => {
+    render(<Branches />);
+    await screen.findByText('dev');
+    api.gitBranches.mockResolvedValue([...list, { name: 'origin/new', remote: true, current: false, upstream: null, date: 1 }]);
+    await act(() => useGit.getState().run('Fetch', async () => {}));
+    expect(await screen.findByText('origin/new')).toBeTruthy();
   });
 
   it('offers no switch for the current branch', async () => {

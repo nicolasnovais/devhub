@@ -22,7 +22,7 @@ export function handleEvent(e: WsEvent): void {
       if (useGit.getState().path) void useGit.getState().refresh();
       break;
     case 'git:progress':
-      if (samePath(useGit.getState().path, e.data.path)) useGit.setState({ progress: e.data.line });
+      if (useGit.getState().busy && samePath(useGit.getState().path, e.data.path)) useGit.setState({ progress: e.data.line });
       break;
     case 'deploy:updated':
       useDeploy.getState().updated(e.data.path);

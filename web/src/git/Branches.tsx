@@ -4,25 +4,20 @@ import { api } from '../lib/api.ts';
 import { useGit } from './store.ts';
 
 export function Branches() {
-  const { path, status, run, busy } = useGit();
+  const { path, status, run, busy, revision } = useGit();
   const [list, setList] = useState<GitBranch[]>([]);
   const [name, setName] = useState('');
   const [from, setFrom] = useState('');
   const load = useCallback(() => {
     if (path) void api.gitBranches(path).then(setList, () => setList([]));
-  }, [path]);
+  }, [path, revision]);
   useEffect(load, [load]);
   const blocked = !!busy || (status ? status.operation !== null : false);
-  const change = async (label: string, fn: () => Promise<unknown>) => {
-    const ok = await run(label, fn);
-    load();
-    return ok;
-  };
   const row = (b: GitBranch) => (
     <li key={b.name} className={b.current ? 'on' : ''}>
       <span>{b.name}</span>
       {b.upstream && <small>{b.upstream}</small>}
-      {!b.current && <button className="btn ghost" disabled={blocked} aria-label={`Trocar para ${b.name}`} onClick={() => void change('Trocar branch', () => api.gitSwitch(path!, b.name))}>Trocar</button>}
+      {!b.current && <button className="btn ghost" disabled={blocked} aria-label={`Trocar para ${b.name}`} onClick={() => void run('Trocar branch', () => api.gitSwitch(path!, b.name))}>Trocar</button>}
     </li>
   );
   return (
@@ -33,7 +28,7 @@ export function Branches() {
           <option value="">HEAD atual</option>
           {list.map((b) => <option key={b.name} value={b.name}>{b.name} ({b.remote ? 'remota' : 'local'})</option>)}
         </select>
-        <button className="btn" disabled={!name.trim() || blocked} onClick={() => void change('Criar branch', () => api.gitCreateBranch(path!, name.trim(), from || undefined)).then((ok) => ok && setName(''))}>Criar</button>
+        <button className="btn" disabled={!name.trim() || blocked} onClick={() => void run('Criar branch', () => api.gitCreateBranch(path!, name.trim(), from || undefined)).then((ok) => ok && setName(''))}>Criar</button>
       </div>
       <h4>Locais</h4>
       <ul>{list.filter((b) => !b.remote).map(row)}</ul>

@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { api } from '../lib/api.ts';
 import { useGit } from './store.ts';
 
@@ -18,19 +17,19 @@ export function GitError() {
 }
 
 export function CommitBox() {
-  const { path, status, busy, run } = useGit();
-  const [message, setMessage] = useState('');
+  const { path, status, busy, run, drafts, setDraft } = useGit();
+  const message = (path && drafts[path.toLowerCase()]) || '';
   const title = message.split('\n')[0];
   const ready = !!message.trim() && !!status?.staged.length && !locked(status) && !busy;
   const commit = async () => {
     if (!ready || !path) return;
-    if (await run('Commit', () => api.gitCommit(path, message))) setMessage('');
+    if (await run('Commit', () => api.gitCommit(path, message))) setDraft(path, '');
   };
   return (
     <div className="git-commit">
       <textarea
         aria-label="Mensagem do commit" rows={3} placeholder="Mensagem do commit" value={message}
-        onChange={(e) => setMessage(e.target.value)}
+        onChange={(e) => path && setDraft(path, e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && e.ctrlKey) void commit();
         }}
