@@ -11,6 +11,8 @@ test('opens an app from the dock, snaps it, maximizes and restores', async ({ pa
   await page.getByRole('button', { name: 'Configurações', exact: true }).click();
   const w = win(page, 'settings');
   await expect(w).toHaveAttribute('data-state', 'normal');
+  // The window opens with a 0.5 s win-in animation (transform + clip-path); a title measured or grabbed mid-animation is shifted/clipped and the drag misses it.
+  await w.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
 
   const title = w.locator('.win-title');
   const tb = (await title.boundingBox())!;
