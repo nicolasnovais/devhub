@@ -56,6 +56,20 @@ describe('TODO panel', () => {
     await waitFor(() => expect(api.missionTodos).toHaveBeenCalledTimes(2));
   });
 
+  it('disables the row while its action runs', async () => {
+    let finish!: (v: unknown) => void;
+    api.convertTodo.mockImplementation(() => new Promise((r) => { finish = r; }));
+    render(<Todos />);
+    const convert = await screen.findByRole('button', { name: 'Virar missão' }) as HTMLButtonElement;
+    fireEvent.click(convert);
+    fireEvent.click(convert);
+    expect(convert.disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Dispensar' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(api.convertTodo).toHaveBeenCalledTimes(1);
+    await act(async () => { finish({}); });
+    await waitFor(() => expect(convert.disabled).toBe(false));
+  });
+
   it('dismisses and reloads the list', async () => {
     render(<Todos />);
     fireEvent.click(await screen.findByRole('button', { name: 'Dispensar' }));

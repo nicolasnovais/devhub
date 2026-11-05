@@ -215,7 +215,8 @@ export function registerMissionRoutes(app: FastifyInstance, s: Services): void {
     } catch (e) {
       return failed(reply, e);
     }
-    if (!t) return gone();
+    // The scan awaited, so a concurrent convert of this TODO may have finished. No await from here to the insert.
+    if (!t || repo.handledTodos(db, p.path).has(t.hash)) return gone();
     const m = repo.createMission(db, { title: titleFromTodo(t.text, t.file), description: `${t.file}:${t.line}`, projectPath: p.path, sourceHash: t.hash });
     changed();
     return reply.code(201).send(m);

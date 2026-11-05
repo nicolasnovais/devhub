@@ -115,6 +115,15 @@ describe('TODO scan', () => {
     expect((await h.call('POST', '/api/missions/todos/convert', { project: h.r.dir, file: t.file, hash: t.hash })).statusCode).toBe(409);
   });
 
+  it('creates one mission from two concurrent converts', async () => {
+    writeFileSync(join(h.r.dir, 'a.ts'), '// TODO: uma vez\n');
+    const [t] = (await todos()).json().todos;
+    const body = { project: h.r.dir, file: t.file, hash: t.hash };
+    const answers = await Promise.all([h.call('POST', '/api/missions/todos/convert', body), h.call('POST', '/api/missions/todos/convert', body)]);
+    expect(answers.map((a) => a.statusCode).sort()).toEqual([201, 409]);
+    expect((await h.call('GET', '/api/missions?archived=0')).json()).toHaveLength(1);
+  });
+
   it('answers 409 when the TODO left the file, and never edits the file', async () => {
     const file = join(h.r.dir, 'a.ts');
     writeFileSync(file, '// TODO: um\n');
