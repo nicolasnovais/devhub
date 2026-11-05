@@ -75,10 +75,14 @@ Para entrar no modo dev, abra `http://localhost:5173/auth?t=<token>` com o token
 - **Supabase:** o DEVHUB só lista as migrations e guarda quais você marcou como aplicadas. Ele nunca executa SQL: copie o SQL e rode no SQL Editor.
 - Checklist manual: `docs/e4a-git-deploy.md`.
 
+## Missões (E4b)
+
+O app Missões é um kanban local com as colunas Backlog, A fazer, Em curso e Feito. Cada missão tem um código como `M-12`; commits que citam esse código aparecem no cartão, e só você muda a coluna. O botão TODOs lista os comentários TODO e FIXME do projeto filtrado, que viram missão com um clique. O DEVHUB nunca altera esses arquivos.
+
 ## Dados
 
 Tudo fica em `data/` (fora do git): `devhub.db` (SQLite), `config.json` (token) e `logs/`.
 
 ## Roteiro
 
-E1 Fundação · E2 Projetos, Terminal e Telemetria · E3 Arquivos e Busca (esta versão) · E4 Git & Deploy e Missões · E5 Gamificação · E6 Claude e voz.
+E1 Fundação · E2 Projetos, Terminal e Telemetria · E3 Arquivos e Busca · E4 Git & Deploy e Missões (esta versão) · E5 Gamificação · E6 Claude e voz.
