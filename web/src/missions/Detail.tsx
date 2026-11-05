@@ -28,8 +28,19 @@ function Field({ id, name, value, multi, type, maxLength, disabled, save }: { id
 
 function Subtasks({ m }: { m: Mission }) {
   const [text, setText] = useState('');
-  const plain = m.subtasks.map(({ text: t, done }) => ({ text: t, done }));
-  const save = (list: typeof plain) => attempt('Não foi possível salvar a checklist', () => api.setSubtasks(m.id, list));
+  const stored = m.subtasks.map(({ text: t, done }) => ({ text: t, done }));
+  // Each save sends the whole list, so saves run in order and the panel shows the unsaved list: a quick second action builds on the first.
+  const [draft, setDraft] = useState<typeof stored | null>(null);
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const waiting = useRef(0);
+  const plain = draft ?? stored;
+  const save = (list: typeof plain) => {
+    setDraft(list);
+    waiting.current++;
+    queue.current = queue.current
+      .then(() => attempt('Não foi possível salvar a checklist', () => api.setSubtasks(m.id, list)))
+      .then(() => { if (--waiting.current === 0) setDraft(null); });
+  };
   const swap = (i: number) => {
     const list = [...plain];
     [list[i - 1], list[i]] = [list[i], list[i - 1]];
@@ -40,7 +51,7 @@ function Subtasks({ m }: { m: Mission }) {
       <h4>Checklist</h4>
       <ul className="mission-subs">
         {plain.map((s, i) => (
-          <li key={m.subtasks[i].id}>
+          <li key={i}>
             <input type="checkbox" aria-label={`Concluir ${s.text}`} checked={s.done} onChange={() => void save(plain.map((x, k) => (k === i ? { ...x, done: !x.done } : x)))} />
             <span>{s.text}</span>
             {i > 0 && <button aria-label={`Subir ${s.text}`} onClick={() => swap(i)}>↑</button>}

@@ -91,6 +91,53 @@ describe('mission detail', () => {
     await waitFor(() => expect(list(2)).toEqual([]));
   });
 
+  describe('quick checklist actions', () => {
+    const two = { ...m, subtasks: [{ id: 1, text: 'a', done: false }, { id: 2, text: 'b', done: false }] };
+    /** Holds every PUT until the test releases it, as a slow server would. */
+    const held = () => {
+      const release: (() => void)[] = [];
+      api.setSubtasks.mockImplementation(() => new Promise((r) => { release.push(() => r(m)); }));
+      return release;
+    };
+
+    it('keeps both toggles made before the reload', async () => {
+      const release = held();
+      useMissions.setState({ missions: [two] });
+      render(<Detail />);
+      fireEvent.click(screen.getByLabelText('Concluir a'));
+      fireEvent.click(screen.getByLabelText('Concluir b'));
+      await waitFor(() => expect(api.setSubtasks).toHaveBeenCalledTimes(1));
+      release[0]();
+      await waitFor(() => expect(api.setSubtasks).toHaveBeenCalledTimes(2));
+      expect(api.setSubtasks).toHaveBeenLastCalledWith(7, [{ text: 'a', done: true }, { text: 'b', done: true }]);
+      release[1]();
+    });
+
+    it('keeps a new subtask when a toggle follows at once', async () => {
+      const release = held();
+      useMissions.setState({ missions: [two] });
+      render(<Detail />);
+      const input = screen.getByLabelText('Nova subtarefa');
+      fireEvent.change(input, { target: { value: 'c' } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      fireEvent.click(screen.getByLabelText('Concluir c'));
+      await waitFor(() => expect(api.setSubtasks).toHaveBeenCalledTimes(1));
+      release[0]();
+      await waitFor(() => expect(api.setSubtasks).toHaveBeenCalledTimes(2));
+      expect(api.setSubtasks).toHaveBeenLastCalledWith(7, [{ text: 'a', done: false }, { text: 'b', done: false }, { text: 'c', done: true }]);
+      release[1]();
+    });
+
+    it('goes back to the stored list when the save fails', async () => {
+      api.setSubtasks.mockRejectedValue(new Error('falhou'));
+      useMissions.setState({ missions: [two] });
+      render(<Detail />);
+      fireEvent.click(screen.getByLabelText('Concluir a'));
+      await waitFor(() => expect(notify).toHaveBeenCalledWith('error', 'Não foi possível salvar a checklist', 'falhou'));
+      await waitFor(() => expect((screen.getByLabelText('Concluir a') as HTMLInputElement).checked).toBe(false));
+    });
+  });
+
   it('moves a subtask up', async () => {
     useMissions.setState({ missions: [{ ...m, subtasks: [{ id: 1, text: 'x', done: false }, { id: 2, text: 'y', done: true }] }] });
     render(<Detail />);
