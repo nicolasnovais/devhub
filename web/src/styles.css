@@ -486,7 +486,11 @@ h1, h2, h3 { font-family: var(--head); font-weight: 600; }
 .mig-sql { flex-basis: 100%; }
 .mig-sql pre { margin: 0; padding: 8px; overflow: auto; font-family: var(--mono); font-size: 13px; }
 
-.missions { display: flex; flex-direction: column; gap: 10px; height: 100%; min-height: 0; position: relative; }
+.missions { display: flex; flex-direction: column; gap: 10px; height: 100%; min-height: 0; position: relative; color-scheme: dark; }
+.missions input:not([type='checkbox']), .missions select, .missions textarea { background: var(--bg); border: 1px solid var(--line); padding: 5px 8px; color: var(--txt); font: inherit; }
+.missions option { background: var(--bg); color: var(--txt); }
+.missions ::placeholder { color: var(--mute); }
+.missions :disabled { color: var(--mute); }
 .mission-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .mission-bar input { flex: 1; min-width: 160px; }
 .mission-error { color: var(--red); font-size: 13px; }

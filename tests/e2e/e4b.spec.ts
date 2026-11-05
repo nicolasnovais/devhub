@@ -59,6 +59,34 @@ test('creates, edits, drags, finishes, archives and restores', async ({ page }) 
   await expect(win(page, 'missoes').getByRole('region', { name: 'Feito' }).getByTestId('mission-card')).toContainText('0/1');
 });
 
+test('mission fields follow the theme and stay readable', async ({ page }) => {
+  const w = await openMissions(page);
+  await w.getByLabel('Nova missão em Backlog').fill('Campos');
+  await page.keyboard.press('Enter');
+  await w.getByRole('button', { name: /Campos/ }).click();
+  const theme = await page.evaluate(() => {
+    const probe = document.createElement('div');
+    probe.style.cssText = 'color: var(--txt); background: var(--bg); font-family: var(--mono)';
+    document.body.append(probe);
+    const { color, backgroundColor, fontFamily } = getComputedStyle(probe);
+    probe.remove();
+    return { color, backgroundColor, fontFamily };
+  });
+  const fields = [
+    w.getByLabel('Filtrar por projeto'), w.getByLabel('Filtrar por prioridade'), w.getByLabel('Buscar missão'),
+    w.getByLabel('Nova missão em Backlog'), w.getByRole('combobox', { name: /^Mover M-/ }),
+    w.getByLabel('Título'), w.getByLabel('Descrição'), w.getByLabel(/^Prioridade/), w.getByLabel('Prazo'), w.getByLabel('Nova subtarefa'),
+  ];
+  for (const field of fields) {
+    const style = await field.evaluate((el) => {
+      const { color, backgroundColor, fontFamily, fontSize, colorScheme } = getComputedStyle(el);
+      return { color, backgroundColor, fontFamily, fontSize: parseFloat(fontSize), colorScheme };
+    });
+    expect(style).toMatchObject({ ...theme, colorScheme: 'dark' });
+    expect(style.fontSize).toBeGreaterThanOrEqual(13);
+  }
+});
+
 test('shows a commit that cites the mission', async ({ page }) => {
   const r = await setupGitRepo(page, 'missionrepo');
   const res = await page.request.post('/api/missions', { data: { title: 'Com commit', projectPath: r.dir } });
