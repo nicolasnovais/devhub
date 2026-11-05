@@ -38,6 +38,12 @@ export function History() {
     });
     return () => { epoch.current++; };
   }, [path, revision]);
+  const focusCommit = useGit((s) => s.focusCommit);
+  useEffect(() => {
+    if (!focusCommit) return;
+    useGit.setState({ focusCommit: null });
+    void api.gitShow(path, focusCommit).then(setDetail, fail);
+  }, [focusCommit, path]);
   if (error && !commits?.length) return <div className="git-pane"><p className="git-error" role="alert"><strong>Não foi possível ler o histórico.</strong> <span>{error}</span></p></div>;
   if (!commits) return <div className="git-pane"><p className="sub">Carregando…</p></div>;
   if (!commits.length) return <div className="git-pane"><p className="sub">Nenhum commit ainda.</p></div>;

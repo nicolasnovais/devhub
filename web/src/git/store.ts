@@ -21,6 +21,8 @@ type GitStore = {
   drafts: Record<string, string>;
   /** Bumped when a `run` ends, so History and Branches know to read again. */
   revision: number;
+  /** A commit hash the History tab should open once; cleared when read. */
+  focusCommit: string | null;
   clear(): void;
   select(path: string): Promise<void>;
   setTab(t: GitTab): void;
@@ -33,7 +35,7 @@ type GitStore = {
 };
 
 const lastFetch = new Map<string, number>();
-const blank = { path: null, status: null, error: null, busy: null, progress: null, selected: null, diff: null, diffError: null, drafts: {}, revision: 0 };
+const blank = { path: null, status: null, error: null, busy: null, progress: null, selected: null, diff: null, diffError: null, drafts: {}, revision: 0, focusCommit: null };
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export const useGit = create<GitStore>((set, get) => ({

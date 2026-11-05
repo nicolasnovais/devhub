@@ -504,3 +504,14 @@ h1, h2, h3 { font-family: var(--head); font-weight: 600; }
 .mission-tags { display: flex; flex-wrap: wrap; gap: 4px; }
 .mission-tags .late { color: var(--red); border-color: var(--red); }
 .mission-tags .off { color: var(--mute); }
+
+.mission-detail { position: absolute; top: 0; right: 0; bottom: 0; width: min(380px, 100%); display: flex; flex-direction: column; gap: 10px; padding: 12px; overflow-y: auto; background: var(--bg); border-left: 1px solid var(--line); font-size: 13px; z-index: 2; }
+.mission-detail header { display: flex; align-items: center; gap: 8px; }
+.mission-detail header h3 { flex: 1; font-family: var(--head); color: var(--cyan); }
+.mission-detail label { display: flex; flex-direction: column; gap: 4px; }
+.mission-detail footer { display: flex; gap: 8px; margin-top: auto; }
+.mission-subs { display: flex; flex-direction: column; gap: 4px; list-style: none; padding: 0; margin: 0 0 6px; }
+.mission-subs li { display: flex; align-items: center; gap: 6px; }
+.mission-subs span { flex: 1; overflow-wrap: anywhere; }
+.mission-commit { display: block; width: 100%; padding: 4px 0; text-align: left; color: var(--cyan); }
+.mission-archive { display: flex; flex-direction: column; gap: 6px; list-style: none; padding: 0; overflow-y: auto; font-size: 13px; }
