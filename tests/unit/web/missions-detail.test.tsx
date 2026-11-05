@@ -12,6 +12,7 @@ vi.mock('../../../web/src/git/open.ts', () => ({ openGitCommit, openGit: vi.fn()
 const openFile = vi.hoisted(() => vi.fn());
 vi.mock('../../../web/src/files/open.ts', async (orig) => ({ ...(await orig<object>()), openFile }));
 
+import { ApiError } from '../../../web/src/lib/api.ts';
 import { Detail } from '../../../web/src/missions/Detail.tsx';
 import { useMissions } from '../../../web/src/missions/store.ts';
 import { useProjects } from '../../../web/src/projects/store.ts';
@@ -55,6 +56,15 @@ describe('mission detail', () => {
     fireEvent.change(title, { target: { value: '   ' } });
     fireEvent.blur(title);
     expect(api.patchMission).not.toHaveBeenCalled();
+  });
+
+  it('shows the server message in the toast', async () => {
+    api.patchMission.mockRejectedValue(new ApiError(400, 'Documento não encontrado no projeto.', { error: 'doc_not_found' }));
+    render(<Detail />);
+    const doc = screen.getByLabelText('Documento');
+    fireEvent.change(doc, { target: { value: 'x.md' } });
+    fireEvent.blur(doc);
+    await waitFor(() => expect(notify).toHaveBeenCalledWith('error', 'Não foi possível salvar a missão', 'Documento não encontrado no projeto.'));
   });
 
   it('saves selects and clears the date with null', async () => {

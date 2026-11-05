@@ -73,6 +73,62 @@ describe('mission routes', () => {
     expect((await h.call('PATCH', `/api/missions/${id}`, { docPath: '.' })).statusCode).toBe(400);
   });
 
+  describe('error messages', () => {
+    const patch = async (id: number, body: object) => (await h.call('PATCH', `/api/missions/${id}`, body));
+    const inProject = async () => (await create({ title: 'a', projectPath: h.r.dir })).json().id as number;
+
+    it('says a missing document was not found', async () => {
+      const res = await patch(await inProject(), { docPath: 'nao-existe.md' });
+      expect(res.statusCode).toBe(400);
+      expect(res.json()).toEqual({ error: 'doc_not_found', message: 'Documento não encontrado no projeto.' });
+    });
+
+    it('explains a document outside the project', async () => {
+      const res = await patch(await inProject(), { docPath: '../remote.git/HEAD' });
+      expect(res.json()).toEqual({ error: 'doc_outside_project', message: 'O documento precisa ficar dentro do projeto.' });
+    });
+
+    it('explains a folder used as document', async () => {
+      mkdirSync(join(h.r.dir, 'pasta'));
+      const res = await patch(await inProject(), { docPath: 'pasta' });
+      expect(res.json()).toEqual({ error: 'doc_not_a_file', message: 'O documento precisa ser um arquivo.' });
+    });
+
+    it('explains a document on a mission without a project', async () => {
+      const { id } = (await create({ title: 'a' })).json();
+      const res = await patch(id, { docPath: 'x.md' });
+      expect(res.json()).toEqual({ error: 'doc_without_project', message: 'Escolha um projeto antes de ligar um documento.' });
+    });
+
+    it.each([
+      [{ title: '   ' }, 'bad_title', 'O título precisa ter de 1 a 200 caracteres.'],
+      [{ dueDate: '2026-02-31' }, 'bad_date', 'Data inválida.'],
+      [{ projectPath: 'C:/nada/aqui' }, 'unknown_project', 'Projeto indisponível.'],
+    ])('explains %j', async (body, error, message) => {
+      const { id } = (await create({ title: 'a' })).json();
+      expect((await patch(id, body)).json()).toEqual({ error, message });
+    });
+
+    it('answers schema failures in pt-BR', async () => {
+      const { id } = (await create({ title: 'a' })).json();
+      const res = await patch(id, { dueDate: '12026-01-01' });
+      expect(res.statusCode).toBe(400);
+      expect(res.json()).toEqual({ error: 'invalid_input', message: 'Dados inválidos. Confira os campos.' });
+      expect((await create({ title: 'a', priority: 'urgent' })).json().message).toBe('Dados inválidos. Confira os campos.');
+    });
+
+    it('explains a missing mission', async () => {
+      expect((await patch(999, { title: 'x' })).json()).toEqual({ error: 'not_found', message: 'Missão não encontrada.' });
+    });
+  });
+
+  it('keeps the project and the document when a removed project gets another field saved', async () => {
+    writeFileSync(join(h.r.dir, 'n.md'), 'x');
+    const { id } = (await create({ title: 'a', projectPath: h.r.dir, docPath: 'n.md' })).json();
+    h.db.prepare('UPDATE missions SET project_path = ?, project_key = ? WHERE id = ?').run('C:/sumiu', 'c:/sumiu', id);
+    expect((await h.call('PATCH', `/api/missions/${id}`, { title: 'b' })).json()).toMatchObject({ title: 'b', projectPath: 'C:/sumiu', docPath: 'n.md' });
+  });
+
   it('clears the document when the project changes', async () => {
     writeFileSync(join(h.r.dir, 'n.md'), 'x');
     const { id } = (await create({ title: 'a', projectPath: h.r.dir, docPath: 'n.md' })).json();

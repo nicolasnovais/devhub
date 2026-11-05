@@ -1,6 +1,6 @@
 import { stat } from 'node:fs/promises';
 import { relative, resolve } from 'node:path';
-import type { FastifyInstance, FastifyReply } from 'fastify';
+import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { MissionColumn, MissionCreate, MissionPatch, Project } from '../../shared/types.ts';
 import { guardExisting } from '../files/guard.ts';
 import { missionCommits } from './commits.ts';
@@ -23,6 +23,26 @@ const column = { enum: ['backlog', 'todo', 'doing', 'done'] } as const;
 const idParams = { type: 'object', required: ['id'], properties: { id: { type: 'integer', minimum: 1 } } } as const;
 type Id = { Params: { id: number } };
 
+const MESSAGES = {
+  bad_title: 'O título precisa ter de 1 a 200 caracteres.',
+  bad_date: 'Data inválida.',
+  unknown_project: 'Projeto indisponível.',
+  doc_without_project: 'Escolha um projeto antes de ligar um documento.',
+  doc_not_found: 'Documento não encontrado no projeto.',
+  doc_outside_project: 'O documento precisa ficar dentro do projeto.',
+  doc_bad_path: 'Caminho de documento inválido.',
+  doc_not_a_file: 'O documento precisa ser um arquivo.',
+} as const;
+type BadCode = keyof typeof MESSAGES;
+
+/** The default answer to a schema failure is English and names the field path, and the toast shows it as is. */
+const validated = {
+  errorHandler(e: FastifyError, _req: FastifyRequest, reply: FastifyReply) {
+    if (e.validation) return reply.code(400).send({ error: 'invalid_input', message: 'Dados inválidos. Confira os campos.' });
+    return reply.send(e);
+  },
+};
+
 const realDate = (d: string) => {
   const t = new Date(`${d}T00:00:00Z`);
   return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === d;
@@ -32,24 +52,24 @@ export function registerMissionRoutes(app: FastifyInstance, s: Services): void {
   const db = app.devhub.db!;
   const { bus } = app.devhub;
   const changed = () => bus.emit({ type: 'missions:updated', data: {} });
-  const bad = (reply: FastifyReply, error: string) => reply.code(400).send({ error });
-  const notFound = (reply: FastifyReply) => reply.code(404).send({ error: 'not_found' });
+  const bad = (reply: FastifyReply, error: BadCode) => reply.code(400).send({ error, message: MESSAGES[error] });
+  const notFound = (reply: FastifyReply) => reply.code(404).send({ error: 'not_found', message: 'Missão não encontrada.' });
   const project = (path: string | null | undefined): Project | null => {
     const p = path ? s.projects.get(path) : undefined;
     return p && !p.missing ? p : null;
   };
   /** Null when the path is valid; otherwise the error code. Stores paths relative to the project. */
-  const relDoc = async (projectPath: string | null, doc: string): Promise<{ ok: string } | { error: string }> => {
+  const relDoc = async (projectPath: string | null, doc: string): Promise<{ ok: string } | { error: BadCode }> => {
     const p = project(projectPath);
     if (!p) return { error: 'doc_without_project' };
     const g = await guardExisting(resolve(p.path, doc), [p.path]);
-    if (!g.ok) return { error: 'doc_outside_project' };
+    if (!g.ok) return { error: g.error === 'not_found' ? 'doc_not_found' : g.error === 'outside' ? 'doc_outside_project' : 'doc_bad_path' };
     const rel = relative(g.root, g.path);
     const file = await stat(g.path).then((s) => s.isFile(), () => false);
     return rel && file ? { ok: rel } : { error: 'doc_not_a_file' };
   };
   /** Shared by create and patch: trims the title and checks date and project. */
-  const invalid = (b: MissionPatch): string | null => {
+  const invalid = (b: MissionPatch): BadCode | null => {
     if (b.title !== undefined) {
       b.title = b.title.trim();
       if (!b.title || b.title.length > 200) return 'bad_title';
@@ -62,6 +82,7 @@ export function registerMissionRoutes(app: FastifyInstance, s: Services): void {
   app.get<{ Querystring: { archived?: string } }>('/api/missions', async (req) => repo.listMissions(db, req.query.archived === '1'));
 
   app.post<{ Body: MissionCreate }>('/api/missions', {
+    ...validated,
     schema: { body: { type: 'object', required: ['title'], additionalProperties: strict, properties: { ...fields, column } } },
   }, async (req, reply) => {
     const b = { ...req.body };
@@ -78,6 +99,7 @@ export function registerMissionRoutes(app: FastifyInstance, s: Services): void {
   });
 
   app.patch<Id & { Body: MissionPatch }>('/api/missions/:id', {
+    ...validated,
     schema: { params: idParams, body: { type: 'object', minProperties: 1, additionalProperties: strict, properties: fields } },
   }, async (req, reply) => {
     const cur = repo.getMission(db, req.params.id);
@@ -99,6 +121,7 @@ export function registerMissionRoutes(app: FastifyInstance, s: Services): void {
   });
 
   app.post<Id & { Body: { column: MissionColumn; beforeId: number | null } }>('/api/missions/:id/move', {
+    ...validated,
     schema: { params: idParams, body: { type: 'object', required: ['column', 'beforeId'], additionalProperties: strict, properties: { column, beforeId: { type: ['integer', 'null'] } } } },
   }, async (req, reply) => {
     const r = repo.moveMission(db, req.params.id, req.body.column, req.body.beforeId);
@@ -109,6 +132,7 @@ export function registerMissionRoutes(app: FastifyInstance, s: Services): void {
   });
 
   app.post<Id & { Body: { archived: boolean } }>('/api/missions/:id/archive', {
+    ...validated,
     schema: { params: idParams, body: { type: 'object', required: ['archived'], additionalProperties: strict, properties: { archived: { type: 'boolean' } } } },
   }, async (req, reply) => {
     const m = repo.archiveMission(db, req.params.id, req.body.archived);
@@ -117,7 +141,7 @@ export function registerMissionRoutes(app: FastifyInstance, s: Services): void {
     return m;
   });
 
-  app.delete<Id>('/api/missions/:id', { schema: { params: idParams } }, async (req, reply) => {
+  app.delete<Id>('/api/missions/:id', { ...validated, schema: { params: idParams } }, async (req, reply) => {
     const m = repo.getMission(db, req.params.id);
     if (!m) return notFound(reply);
     if (m.archivedAt === null) return reply.code(409).send({ error: 'not_archived', message: 'Arquive a missão antes de apagar.' });
@@ -127,6 +151,7 @@ export function registerMissionRoutes(app: FastifyInstance, s: Services): void {
   });
 
   app.put<Id & { Body: { subtasks: { text: string; done: boolean }[] } }>('/api/missions/:id/subtasks', {
+    ...validated,
     schema: {
       params: idParams,
       body: {
@@ -145,7 +170,7 @@ export function registerMissionRoutes(app: FastifyInstance, s: Services): void {
   const missing = (reply: FastifyReply) => reply.code(404).send({ error: 'unknown_project', message: 'Projeto indisponível.' });
   const failed = (reply: FastifyReply, e: unknown) => reply.code(502).send({ error: 'read_failed', message: e instanceof Error ? e.message : String(e) });
 
-  app.get<Id>('/api/missions/:id/commits', { schema: { params: idParams } }, async (req, reply) => {
+  app.get<Id>('/api/missions/:id/commits', { ...validated, schema: { params: idParams } }, async (req, reply) => {
     const m = repo.getMission(db, req.params.id);
     if (!m) return notFound(reply);
     const p = project(m.projectPath);
@@ -173,6 +198,7 @@ export function registerMissionRoutes(app: FastifyInstance, s: Services): void {
   const hashField = { type: 'string', pattern: '^[0-9a-f]{64}$' } as const;
 
   app.post<{ Body: { project: string; file: string; hash: string } }>('/api/missions/todos/convert', {
+    ...validated,
     schema: { body: { type: 'object', required: ['project', 'file', 'hash'], additionalProperties: strict, properties: { project: pathField, file: pathField, hash: hashField } } },
   }, async (req, reply) => {
     const p = project(req.body.project);
@@ -196,6 +222,7 @@ export function registerMissionRoutes(app: FastifyInstance, s: Services): void {
   });
 
   app.post<{ Body: { project: string; hash: string } }>('/api/missions/todos/dismiss', {
+    ...validated,
     schema: { body: { type: 'object', required: ['project', 'hash'], additionalProperties: strict, properties: { project: pathField, hash: hashField } } },
   }, async (req, reply) => {
     const p = project(req.body.project);
