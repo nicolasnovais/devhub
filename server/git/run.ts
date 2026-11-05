@@ -58,7 +58,7 @@ export function git(cwd: string, args: string[], o: Opts = {}): Promise<string> 
       clearTimeout(timer);
       const text = Buffer.concat(out).toString(o.encoding ?? 'utf8');
       if (timedOut) reject(new GitError('timeout', `O git passou do tempo limite: ${args.find((a) => !a.startsWith('-')) ?? 'comando'}.`, err));
-      else if (code === 0) resolve(text || err);
+      else if (code === 0) resolve(o.net ? text || err : text);
       else reject(classify(err + text));
     });
     child.stdin.on('error', () => {}); // git may exit before reading stdin

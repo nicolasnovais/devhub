@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { lstat, readFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
-import type { GitBranch, GitCommit, GitCommitDetail, GitDiff, GitOperation, GitStatus } from '../../shared/types.ts';
+import type { GitBranch, GitCommit, GitCommitDetail, GitDiff, GitOperation, GitStatus, PushPreview } from '../../shared/types.ts';
+import { classifyPush, hasDeploySignal } from './guard.ts';
 import { BRANCH_FORMAT, LOG_FORMAT, parseBranches, parseDiff, parseLog, parseStatusZ, patchFor } from './parse.ts';
 import { git, GitError, safeFile } from './run.ts';
 
@@ -139,3 +140,30 @@ export async function switchBranch(path: string, name: string): Promise<void> {
   if (remote) await git(path, ['switch', '--track', name], { timeoutMs: WRITE });
   else await git(path, ['switch', name], { timeoutMs: WRITE });
 }
+
+type PushLink = { productionBranch: string | null; vercelProjectId: string | null } | null;
+
+async function defaultBranch(path: string, remote: string): Promise<string> {
+  const ref = await git(path, ['symbolic-ref', '-q', '--short', `refs/remotes/${remote}/HEAD`]).catch(() => '');
+  return ref.trim().replace(`${remote}/`, '') || 'main';
+}
+
+export async function pushPreview(path: string, o: { projectName: string; link: PushLink }): Promise<PushPreview> {
+  const s = await readStatus(path);
+  if (!s.branch) throw new GitError('failed', 'HEAD destacado: troque para uma branch antes do push.');
+  const [remote, target] = s.upstream ? [s.upstream.slice(0, s.upstream.indexOf('/')), s.upstream.slice(s.upstream.indexOf('/') + 1)] : ['origin', s.branch];
+  const range = s.upstream ? [`${s.upstream}..HEAD`] : ['HEAD', '--not', '--remotes'];
+  const commits = parseLog(await git(path, [...quiet, 'log', `--format=${LOG_FORMAT}`, '-n', '200', ...range]));
+  const productionBranch = o.link?.productionBranch ?? (await defaultBranch(path, remote));
+  const guard = classifyPush({ projectName: o.projectName, target, productionBranch, deploySignal: hasDeploySignal(path, !!o.link?.vercelProjectId) });
+  return { remote, branch: s.branch, target, setUpstream: !s.upstream, commits, guard };
+}
+
+export const push = (path: string, p: PushPreview, onLine: (l: string) => void): Promise<string> =>
+  git(path, ['push', '--progress', ...(p.setUpstream ? ['-u'] : []), p.remote, `${p.branch}:refs/heads/${p.target}`], { net: true, timeoutMs: LONG, onLine });
+
+export const pull = (path: string, onLine: (l: string) => void): Promise<string> =>
+  git(path, ['pull', '--ff-only', '--progress'], { net: true, timeoutMs: LONG, onLine });
+
+export const fetchAll = (path: string, onLine: (l: string) => void): Promise<string> =>
+  git(path, ['fetch', '--prune', '--progress'], { net: true, timeoutMs: LONG, onLine });
