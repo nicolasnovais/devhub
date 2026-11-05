@@ -48,9 +48,9 @@ const q = (p: string) => encodeURIComponent(p);
 
 describe('git routes', () => {
   it('answers 404 for a path outside the registry', async () => {
-    expect((await get(`/api/git/status?path=${q('C:\Windows')}`)).statusCode).toBe(404);
+    expect((await get(`/api/git/status?path=${q('C:\\Windows')}`)).statusCode).toBe(404);
     expect((await get('/api/git/status')).statusCode).toBe(404);
-    expect((await post('/api/git/commit', { path: 'C:\Windows', message: 'x' })).statusCode).toBe(404);
+    expect((await post('/api/git/commit', { path: 'C:\\Windows', message: 'x' })).statusCode).toBe(404);
   });
 
   it('refuses a request without the cookie', async () => {

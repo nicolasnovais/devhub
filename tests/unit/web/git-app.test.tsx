@@ -11,7 +11,7 @@ import { useGit } from '../../../web/src/git/store.ts';
 import { useProjects } from '../../../web/src/projects/store.ts';
 
 const proj = (name: string, o: Partial<Project> = {}): Project => ({
-  path: `C:\Code\${name}`, name, stack: 'node', tags: [], hasGit: true, isProject: true, scripts: {}, readme: '', hidden: false, pinned: false, extra: false, missing: false, workspaceId: null,
+  path: `C:\\Code\\${name}`, name, stack: 'node', tags: [], hasGit: true, isProject: true, scripts: {}, readme: '', hidden: false, pinned: false, extra: false, missing: false, workspaceId: null,
   git: { branch: 'main', upstream: true, ahead: 0, behind: 0, changed: 0, untracked: 0, lastCommit: 1 }, gitError: null, ...o,
 });
 
@@ -36,6 +36,13 @@ describe('GitApp shell', () => {
     render(<GitApp winId="w" />);
     const rows = screen.getAllByTestId('git-repo');
     expect(rows.map((r) => r.textContent)).toEqual([expect.stringContaining('alpha'), expect.stringContaining('beta')]);
+  });
+
+  it('marks only the selected repository', () => {
+    render(<GitApp winId="w" />);
+    const rows = screen.getAllByTestId('git-repo');
+    fireEvent.click(rows[1]);
+    expect(screen.getAllByTestId('git-repo').map((r) => r.classList.contains('on'))).toEqual([false, true]);
   });
 
   it('selects a repository and shows the branch', async () => {
