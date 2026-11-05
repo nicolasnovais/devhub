@@ -231,3 +231,5 @@ Esta seção vence as anteriores em caso de conflito.
 4. **Destino do push:** o servidor sempre roda `git push <remoto> <branch>:refs/heads/<destino>`, com o destino que classificou. `push.default` não muda o destino.
 5. **Atualização da aba Alterações:** o app relê o status a cada 5 s enquanto está aberto e a página está visível, porque edições no disco não geram evento `projects`.
 6. **Deploys:** `GET /api/deploy/deployments` devolve `{ deployments, fetchedAt, error }` do cache do poller.
+7. **Ler o vínculo:** `GET /api/deploy/link?path=` devolve o vínculo do projeto, com campos nulos quando não existe.
+8. **Salvar o vínculo:** `PUT /api/deploy/link` exige todos os campos (`path`, `vercelProjectId`, `vercelProjectName`, `vercelTeamId`, `productionBranch`, `supabaseRef`) e o cliente sempre envia todos.

@@ -9,6 +9,9 @@ import { listFiles, rgBinary } from './files/rg.ts';
 import { computeRoots } from './files/roots.ts';
 import { createFilesService, type FilesService } from './files/service.ts';
 import { createTrash } from './files/trash.ts';
+import { createPoller } from './deploy/poller.ts';
+import { createTokenStore } from './deploy/secrets.ts';
+import { createVercel } from './deploy/vercel.ts';
 import { createGitService } from './git/service.ts';
 import { createKeepAwake, type KeepAwake } from './keepawake.ts';
 import { createOpener } from './projects/external.ts';
@@ -19,7 +22,7 @@ import { loadNodePty } from './pty/node-pty.ts';
 import { createPtyManager, type PtyManager } from './pty/sessions.ts';
 import { detectShells } from './pty/shells.ts';
 import * as repo from './repo.ts';
-import type { Services } from './services.ts';
+import type { DeployServices, Services } from './services.ts';
 import { isAutostartInstalled } from './system.ts';
 import { createAlerts } from './telemetry/alerts.ts';
 import { createHistory, type History } from './telemetry/history.ts';
@@ -116,6 +119,27 @@ if (db) {
       reg.refresh().catch((err) => console.error('DEVHUB: falha ao reler os projetos', err));
     },
   });
+  let deploy: DeployServices;
+  try {
+    const tokens = createTokenStore({ file: join(dataDir, 'vercel-token.bin') });
+    const makeClient = (token: string) => createVercel({ token });
+    const poller = createPoller({
+      links: () => repo.listDeployLinks(store),
+      client: async () => {
+        const t = await tokens.get();
+        return t ? makeClient(t) : null;
+      },
+      projectName: (p) => registry?.get(p)?.name ?? basename(p),
+      notify: (kind, title, body) => bus.emit({ type: 'notification', data: repo.createNotification(store, { kind, title, body }) }),
+      emit: (path) => bus.emit({ type: 'deploy:updated', data: { path } }),
+    });
+    stops.push(poller.start());
+    deploy = { tokens, makeClient, poller, error: null };
+  } catch (err) {
+    const error = err instanceof Error ? err.message : String(err);
+    console.error(`DEVHUB: deploy indisponível: ${error}`);
+    deploy = { error } as DeployServices;
+  }
   let lastRoots = JSON.stringify(effectiveRoots(settings()));
   let lastFileRoots = JSON.stringify(settings().fileRoots);
   services = {
@@ -139,6 +163,7 @@ if (db) {
     history,
     files: { service: filesSvc, trash: createTrash(), marks: createGitMarks(), rg: rg.path, rgError: rg.error },
     git: gitSvc,
+    deploy,
   };
 }
 

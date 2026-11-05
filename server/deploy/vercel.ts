@@ -49,8 +49,8 @@ export function createVercel(o: { token: string; fetch?: typeof fetch }): Vercel
   return {
     user: async () => (await call<{ user: { username: string } }>('/v2/user')).user.username,
     async projects() {
-      const { teams } = await call<{ teams: { id: string }[] }>('/v2/teams');
-      const all = await Promise.all([null, ...teams.map((t) => t.id)].map(list));
+      const { teams } = await call<{ teams?: { id: string }[] }>('/v2/teams');
+      const all = await Promise.all([null, ...(teams ?? []).map((t) => t.id)].map(list));
       const seen = new Set<string>();
       return all.flat().filter((p) => !seen.has(p.id) && seen.add(p.id));
     },

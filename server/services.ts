@@ -1,6 +1,9 @@
 import type { Settings } from '../shared/types.ts';
 import type { FilesService } from './files/service.ts';
 import type { Trash } from './files/trash.ts';
+import type { Poller } from './deploy/poller.ts';
+import type { TokenStore } from './deploy/secrets.ts';
+import type { VercelClient } from './deploy/vercel.ts';
 import type { GitService } from './git/service.ts';
 import type { GitMarksReader } from './projects/git.ts';
 import type { ProjectRegistry } from './projects/registry.ts';
@@ -24,6 +27,8 @@ export type FilesServices = {
   rgError: string | null;
 };
 
+export type DeployServices = { tokens: TokenStore; makeClient(token: string): VercelClient; poller: Poller; error: string | null };
+
 export type OpenTarget = 'vscode' | 'explorer';
 
 /** Long-lived E2 services, built in index.ts and handed to buildApp. Routes read them from app.devhub.services. */
@@ -37,4 +42,5 @@ export type Services = {
   history?: History;
   files?: FilesServices;
   git?: GitService;
+  deploy?: DeployServices;
 };

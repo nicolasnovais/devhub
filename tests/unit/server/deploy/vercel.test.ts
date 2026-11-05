@@ -34,6 +34,16 @@ describe('vercel client', () => {
     ]);
   });
 
+  it('still lists account projects when the token cannot list teams', async () => {
+    const f = vi.fn(async (url: string | URL | Request) => {
+      const u = new URL(String(url));
+      if (u.pathname === '/v2/teams') return json({});
+      return json({ projects: [{ id: 'p1', name: 'a' }] });
+    });
+    const c = createVercel({ token: 'T', fetch: f as unknown as typeof fetch });
+    expect(await c.projects()).toEqual([{ id: 'p1', name: 'a', teamId: null, repo: null, productionBranch: null }]);
+  });
+
   it('maps deployments', async () => {
     const { c, f } = client({ '/v6/deployments': { deployments: [{ uid: 'd', url: 'x.vercel.app', state: 'READY', target: 'production', created: 5, ready: 9, meta: { githubCommitRef: 'main', githubCommitSha: 'abc', githubCommitMessage: 'm' } }] } });
     expect(await c.deployments('p', 'team_1')).toEqual([{ id: 'd', url: 'https://x.vercel.app', state: 'READY', production: true, branch: 'main', sha: 'abc', message: 'm', createdAt: 5, readyAt: 9 }]);
