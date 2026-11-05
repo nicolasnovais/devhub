@@ -5,6 +5,7 @@ import { useProfile } from '../profile/store.ts';
 
 const KIND: Record<XpEvent['kind'], string> = { commit: 'Commit', mission: 'Missão', deploy: 'Deploy' };
 const folder = (p: string | null) => (p ? p.split(/[\\/]/).filter(Boolean).pop() ?? p : '');
+const days = (n: number) => `${n} ${n === 1 ? 'dia' : 'dias'}`;
 const when = (t: number) => new Date(t).toLocaleString('pt-BR');
 
 export function ProfileApp(_: { winId: string }) {
@@ -31,7 +32,7 @@ export function ProfileApp(_: { winId: string }) {
             </div>
             <small>{profile.xp} / {profile.nextLevelXp} XP para o próximo nível</small>
           </header>
-          <p className="profile-streak">Sequência: {profile.streak} dias · Recorde: {profile.bestStreak} dias</p>
+          <p className="profile-streak">Sequência: {days(profile.streak)} · Recorde: {days(profile.bestStreak)}</p>
           <Heatmap days={profile.heatmap} />
           <section>
             <h3>Eventos recentes</h3>

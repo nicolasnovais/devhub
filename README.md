@@ -79,10 +79,16 @@ Para entrar no modo dev, abra `http://localhost:5173/auth?t=<token>` com o token
 
 O app Missões é um kanban local com as colunas Backlog, A fazer, Em curso e Feito. Cada missão tem um código como `M-12`; commits que citam esse código aparecem no cartão, e só você muda a coluna. O botão TODOs lista os comentários TODO e FIXME do projeto filtrado, que viram missão com um clique. O DEVHUB nunca altera esses arquivos.
 
+## Perfil (E5a)
+
+O app Perfil dá XP por commits seus, missões concluídas e deploys. Mostra nível, patente, sequência de dias, um mapa de atividade do último ano e conquistas. A contagem só começa na primeira execução desta versão; o histórico antigo não rende XP. Commits de outros emails de autor entram se você os listar em Configurações > Perfil. O botão Sincronizar força a leitura dos projetos.
+
+- Checklist manual: `docs/e5a-gamificacao.md`.
+
 ## Dados
 
 Tudo fica em `data/` (fora do git): `devhub.db` (SQLite), `config.json` (token) e `logs/`.
 
 ## Roteiro
 
-E1 Fundação · E2 Projetos, Terminal e Telemetria · E3 Arquivos e Busca · E4 Git & Deploy e Missões (esta versão) · E5 Gamificação · E6 Claude e voz.
+E1 Fundação · E2 Projetos, Terminal e Telemetria · E3 Arquivos e Busca · E4 Git & Deploy e Missões · E5a Perfil e XP (esta versão) · E5b chefões · E6 Claude e voz.
