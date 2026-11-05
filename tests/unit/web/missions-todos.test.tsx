@@ -11,6 +11,7 @@ vi.mock('../../../web/src/files/open.ts', async (orig) => ({ ...(await orig<obje
 
 import { useMissions } from '../../../web/src/missions/store.ts';
 import { Todos } from '../../../web/src/missions/Todos.tsx';
+import { useProjects } from '../../../web/src/projects/store.ts';
 
 const hash = 'a'.repeat(64);
 const list = { todos: [{ hash, file: 'src/a.ts', line: 3, col: 4, text: '// TODO: um' }], truncated: false };
@@ -22,10 +23,18 @@ beforeEach(() => {
   api.convertTodo.mockResolvedValue({});
   api.dismissTodo.mockResolvedValue(undefined);
   useMissions.setState({ project: 'C:/p', showTodos: true });
+  useProjects.setState({ projects: [], loaded: false });
 });
 afterEach(cleanup);
 
 describe('TODO panel', () => {
+  it('warns and does not scan an unavailable project', async () => {
+    useProjects.setState({ projects: [{ path: 'C:/p', name: 'p', hidden: true, missing: false }] as never, loaded: true });
+    render(<Todos />);
+    expect(screen.getByText('Projeto indisponível. Os TODOs ficam desativados.')).toBeTruthy();
+    expect(api.missionTodos).not.toHaveBeenCalled();
+  });
+
   it('asks for a project first', () => {
     useMissions.setState({ project: null });
     render(<Todos />);

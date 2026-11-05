@@ -156,6 +156,42 @@ describe('mission detail', () => {
     expect((screen.getByLabelText('Descrição') as HTMLTextAreaElement).value).toBe('de outra aba');
   });
 
+  it('shows the stored project in the select when it is unavailable', () => {
+    useProjects.setState({ projects: [{ ...project, hidden: true }] as never });
+    render(<Detail />);
+    const select = screen.getByLabelText(/^Projeto/) as HTMLSelectElement;
+    expect(select.value).toBe('C:/p');
+    expect(select.selectedOptions[0].textContent).toBe('p (indisponível)');
+  });
+
+  it('keeps the link to a hidden project when another field is saved', async () => {
+    useProjects.setState({ projects: [{ ...project, hidden: true }] as never });
+    render(<Detail />);
+    const title = screen.getByLabelText('Título');
+    fireEvent.change(title, { target: { value: 'Novo' } });
+    fireEvent.blur(title);
+    fireEvent.change(screen.getByLabelText(/^Prioridade/), { target: { value: 'high' } });
+    await waitFor(() => expect(api.patchMission).toHaveBeenCalledTimes(2));
+    for (const [, patch] of api.patchMission.mock.calls) expect(patch).not.toHaveProperty('projectPath');
+  });
+
+  it('unlinks an unavailable project only when the user picks Sem projeto', async () => {
+    useProjects.setState({ projects: [] });
+    render(<Detail />);
+    fireEvent.change(screen.getByLabelText(/^Projeto/), { target: { value: '' } });
+    await waitFor(() => expect(api.patchMission).toHaveBeenCalledWith(7, { projectPath: null }));
+  });
+
+  it('disables the document without an available project', () => {
+    useProjects.setState({ projects: [] });
+    render(<Detail />);
+    expect((screen.getByLabelText('Documento') as HTMLInputElement).disabled).toBe(true);
+    cleanup();
+    useMissions.setState({ missions: [{ ...m, projectPath: null, docPath: null }] });
+    render(<Detail />);
+    expect((screen.getByLabelText('Documento') as HTMLInputElement).disabled).toBe(true);
+  });
+
   it('archives, then restores or deletes from the archive', async () => {
     render(<Detail />);
     fireEvent.click(screen.getByRole('button', { name: 'Arquivar' }));

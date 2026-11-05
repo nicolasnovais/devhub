@@ -42,6 +42,36 @@ describe('filters', () => {
   });
 });
 
+describe('unavailable filter', () => {
+  const visible = { path: 'C:/v', name: 'visivel', hidden: false, missing: false };
+  it('shows a hidden project in the filter and lets the user clear it', async () => {
+    useProjects.setState({ projects: [visible, { path: 'C:/h', name: 'oculto', hidden: true, missing: false }] as never });
+    useMissions.setState({ project: 'C:/h' });
+    render(<MissionsApp winId="w" />);
+    const filter = await screen.findByLabelText('Filtrar por projeto') as HTMLSelectElement;
+    expect(filter.value).toBe('C:/h');
+    expect(filter.selectedOptions[0].textContent).toBe('h (indisponível)');
+    fireEvent.change(filter, { target: { value: '' } });
+    expect(useMissions.getState().project).toBeNull();
+  });
+
+  it('shows a removed project the same way', async () => {
+    useMissions.setState({ project: 'C:/x/sumiu' });
+    render(<MissionsApp winId="w" />);
+    const filter = await screen.findByLabelText('Filtrar por projeto') as HTMLSelectElement;
+    expect(filter.selectedOptions[0].textContent).toBe('sumiu (indisponível)');
+  });
+
+  it('selects a listed project whatever the case of the path', async () => {
+    useProjects.setState({ projects: [visible] as never });
+    useMissions.setState({ project: 'c:/V' });
+    render(<MissionsApp winId="w" />);
+    const filter = await screen.findByLabelText('Filtrar por projeto') as HTMLSelectElement;
+    expect(filter.selectedOptions[0].textContent).toBe('visivel');
+    expect(filter.options).toHaveLength(2);
+  });
+});
+
 describe('board', () => {
   it('shows four columns with the cards in place', async () => {
     render(<MissionsApp winId="w" />);

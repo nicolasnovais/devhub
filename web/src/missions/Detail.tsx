@@ -12,12 +12,12 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const attempt = (fail: string, fn: () => Promise<unknown>) => fn().then(() => useMissions.getState().load()).catch((e) => notify('error', fail, message(e)));
 
 /** A text field that saves when it loses focus, and only when the value changed. Text being typed wins over a change from elsewhere. */
-function Field({ id, name, value, multi, type, maxLength, save }: { id: string; name: string; value: string; multi?: boolean; type?: string; maxLength: number; save(v: string): void }) {
+function Field({ id, name, value, multi, type, maxLength, disabled, save }: { id: string; name: string; value: string; multi?: boolean; type?: string; maxLength: number; disabled?: boolean; save(v: string): void }) {
   const [text, setText] = useState(value);
   const typing = useRef(false);
   useEffect(() => { if (!typing.current) setText(value); }, [value]);
   const edit = (v: string) => { typing.current = true; setText(v); };
-  const common = { id, value: text, maxLength, onBlur: () => { typing.current = false; if (text !== value) save(text); } };
+  const common = { id, value: text, maxLength, disabled, onBlur: () => { typing.current = false; if (text !== value) save(text); } };
   return (
     <label htmlFor={id}>
       {name}
@@ -118,13 +118,14 @@ export function Detail() {
       </label>
       <Field id="mission-due" name="Prazo" type="date" value={m.dueDate ?? ''} maxLength={10} save={(v) => void patch({ dueDate: v || null })} />
       <label>Projeto
-        <select value={project?.path ?? ''} onChange={(e) => void patch({ projectPath: e.target.value || null })}>
+        <select value={project?.path ?? m.projectPath ?? ''} onChange={(e) => void patch({ projectPath: e.target.value || null })}>
           <option value="">Sem projeto</option>
+          {unavailable && <option value={m.projectPath!}>{projectLabel(m, projects)} (indisponível)</option>}
           {projects.filter((p) => !p.hidden && !p.missing).map((p) => <option key={p.path} value={p.path}>{p.name}</option>)}
         </select>
       </label>
       {unavailable && <p className="sub">{projectLabel(m, projects)} · <span>projeto indisponível</span></p>}
-      <Field id="mission-doc" name="Documento" value={m.docPath ?? ''} maxLength={260} save={(v) => void patch({ docPath: v || null })} />
+      <Field id="mission-doc" name="Documento" value={m.docPath ?? ''} maxLength={260} disabled={!project} save={(v) => void patch({ docPath: v || null })} />
       {m.docPath && <button disabled={!project} onClick={() => project && openFile(`${project.path}/${m.docPath}`)}>Abrir documento</button>}
       <Subtasks m={m} />
       {project && <Commits m={m} path={project.path} />}

@@ -19,9 +19,13 @@ export function visibleMissions(list: Mission[], f: MissionFilter): Mission[] {
 export const isOverdue = (m: Mission, today: string): boolean => !!m.dueDate && m.column !== 'done' && m.dueDate < today;
 export const todayLocal = (d = new Date()): string => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
+export const folderName = (path: string): string => path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
+
 /** Hidden, missing and unknown projects count as unavailable. */
-export const projectOf = (m: Mission, projects: Project[]): Project | null =>
-  projects.find((p) => samePath(p.path, m.projectPath) && !p.missing && !p.hidden) ?? null;
+export const availableProject = (path: string | null, projects: Project[]): Project | null =>
+  projects.find((p) => samePath(p.path, path) && !p.missing && !p.hidden) ?? null;
+
+export const projectOf = (m: Mission, projects: Project[]): Project | null => availableProject(m.projectPath, projects);
 
 export const projectLabel = (m: Mission, projects: Project[]): string | null =>
-  !m.projectPath ? null : projectOf(m, projects)?.name ?? m.projectPath.split(/[\\/]/).filter(Boolean).at(-1) ?? m.projectPath;
+  !m.projectPath ? null : projectOf(m, projects)?.name ?? folderName(m.projectPath);
