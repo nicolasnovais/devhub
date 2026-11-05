@@ -56,7 +56,11 @@ export function handleEvent(e: WsEvent): void {
 export function startLive(): () => void {
   const conn = connectWs(handleEvent, (status) => {
     useTelemetry.setState((s) => ({ status, everOpen: s.everOpen || status === 'open' }));
-    if (status === 'open') useFiles.getState().resend();
+    if (status === 'open') {
+      useFiles.getState().resend();
+      // gamification:updated is not replayed, so anything missed while offline is read again.
+      void useProfile.getState().load();
+    }
   });
   setFilesSender((m) => conn.send(m));
   return () => {

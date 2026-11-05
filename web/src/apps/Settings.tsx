@@ -68,11 +68,15 @@ function ProfileSettings() {
           key={joined}
           rows={3}
           defaultValue={joined}
-          aria-label="Emails de autor"
           onBlur={(e) => {
             const emails = e.target.value.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
             if (emails.length > 10) {
               void notify('error', 'Muitos emails', 'Use no máximo 10 emails.');
+              return;
+            }
+            if (emails.some((m) => m.length < 3 || m.length > 254)) {
+              // No update: the text stays in the box so the user can fix it.
+              void notify('error', 'Email inválido', 'Cada email precisa ter de 3 a 254 caracteres.');
               return;
             }
             if (emails.join('\n') !== joined) void update({ gamificationEmails: emails });

@@ -13,6 +13,8 @@ vi.mock('../../../web/src/shell/transitions.ts', async (orig) => ({ ...(await or
 import { ProfileApp } from '../../../web/src/apps/Profile.tsx';
 import { SettingsApp } from '../../../web/src/apps/Settings.tsx';
 import { handleEvent } from '../../../web/src/lib/live.ts';
+import { ApiError } from '../../../web/src/lib/api.ts';
+import { describeDay } from '../../../web/src/profile/Heatmap.tsx';
 import { LevelChip } from '../../../web/src/profile/LevelChip.tsx';
 import { useProfile } from '../../../web/src/profile/store.ts';
 import { useSettings } from '../../../web/src/settings/store.ts';
@@ -82,11 +84,48 @@ describe('Perfil', () => {
     expect(await screen.findByText('Nenhum evento ainda. Faça um commit ou conclua uma missão.')).toBeTruthy();
   });
 
-  it('shows the error and no profile on load failure', async () => {
-    api.gamificationProfile.mockRejectedValue(new Error('falhou'));
+  it('shows a pt-BR error, no profile, and a Sincronizar button to retry', async () => {
+    api.gamificationProfile.mockRejectedValue(new Error('SQLITE_ERROR: no such table'));
     render(<ProfileApp winId="w" />);
-    expect((await screen.findByRole('alert')).textContent).toContain('falhou');
+    expect((await screen.findByRole('alert')).textContent).toBe('Não foi possível ler o Perfil.');
     expect(screen.queryByRole('progressbar')).toBeNull();
+    api.gamificationSync.mockResolvedValue(mk());
+    fireEvent.click(screen.getByRole('button', { name: 'Sincronizar' }));
+    expect(await screen.findByRole('progressbar')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('maps a dropped connection, an expired session and a server error to fixed text', async () => {
+    const cases: [Error, string][] = [
+      [new TypeError('Failed to fetch'), 'Sem conexão com o DEVHUB.'],
+      [new ApiError(401, 'unauthorized'), 'Sessão expirada. Recarregue a página.'],
+      [new ApiError(500, 'SQLITE_CONSTRAINT: UNIQUE failed'), 'Não foi possível ler o Perfil.'],
+    ];
+    for (const [err, text] of cases) {
+      api.gamificationProfile.mockRejectedValueOnce(err);
+      await useProfile.getState().load();
+      expect(useProfile.getState().error).toBe(text);
+    }
+  });
+
+  it('keeps the last good profile when a later load fails', async () => {
+    render(<ProfileApp winId="w" />);
+    await screen.findByRole('progressbar');
+    api.gamificationProfile.mockRejectedValue(new TypeError('Failed to fetch'));
+    await useProfile.getState().load();
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(screen.getByRole('progressbar')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Sincronizar' })).toBeTruthy();
+  });
+
+  it('shows a sync failure even when a load started after it', async () => {
+    let fail!: (e: Error) => void;
+    api.gamificationSync.mockReturnValue(new Promise((_, rej) => { fail = rej; }));
+    const sync = useProfile.getState().sync();
+    await useProfile.getState().load();
+    fail(new TypeError('Failed to fetch'));
+    await sync;
+    expect(useProfile.getState().error).toBe('Sem conexão com o DEVHUB.');
   });
 
   it('syncs and lists scan errors', async () => {
@@ -100,6 +139,19 @@ describe('Perfil', () => {
 });
 
 describe('Heatmap', () => {
+  it('writes singular and plural counts', () => {
+    const d = { day: '2026-01-04', commit: 1, mission: 1, deploy: 1, total: 3 };
+    expect(describeDay({ ...d, mission: 0, deploy: 0, total: 1 })).toBe('04/01/2026: 1 evento, 1 commit, 0 missões, 0 deploys');
+    expect(describeDay(d)).toBe('04/01/2026: 3 eventos, 1 commit, 1 missão, 1 deploy');
+  });
+
+  it('starts the first column at the right weekday', async () => {
+    render(<ProfileApp winId="w" />);
+    await screen.findByRole('progressbar');
+    // 2026-01-01 is a Thursday: four blank cells before it.
+    expect(document.querySelectorAll('.heatmap-grid > span[aria-hidden="true"]')).toHaveLength(4);
+  });
+
   it('has 365 cells, one tab stop, arrow keys and a live summary', async () => {
     render(<ProfileApp winId="w" />);
     await screen.findByRole('progressbar');
@@ -125,11 +177,19 @@ describe('LevelChip', () => {
     fireEvent.click(b);
     expect(openApp).toHaveBeenCalledWith('perfil');
   });
-  it('renders nothing when the profile failed to load', async () => {
-    api.gamificationProfile.mockRejectedValue(new Error('x'));
+  it('renders nothing when there is no database (503)', async () => {
+    api.gamificationProfile.mockRejectedValue(new ApiError(503, 'db_unavailable'));
     const { container } = render(<LevelChip />);
-    await waitFor(() => expect(useProfile.getState().error).toBe('x'));
+    await waitFor(() => expect(useProfile.getState().error).not.toBeNull());
+    expect(useProfile.getState().profile).toBeNull();
     expect(container.textContent).toBe('');
+  });
+  it('stays visible when a later load fails', async () => {
+    const { container } = render(<LevelChip />);
+    await screen.findByRole('button', { name: 'Perfil: nível 3, Aprendiz' });
+    api.gamificationProfile.mockRejectedValue(new TypeError('Failed to fetch'));
+    await useProfile.getState().load();
+    expect(container.textContent).toContain('NV');
   });
 });
 
@@ -149,14 +209,24 @@ describe('Settings emails', () => {
   });
   it('saves one email per line, trimmed', () => {
     render(<SettingsApp />);
-    const box = screen.getByLabelText('Emails de autor');
+    const box = screen.getByLabelText(/Outros emails de autor/);
     fireEvent.change(box, { target: { value: 'a@x.com\n  b@x.com \n\n' } });
     fireEvent.blur(box);
     expect(update).toHaveBeenCalledWith({ gamificationEmails: ['a@x.com', 'b@x.com'] });
   });
+  it('keeps the text and explains a line that is too short', () => {
+    render(<SettingsApp />);
+    const box = screen.getByLabelText(/Outros emails de autor/) as HTMLTextAreaElement;
+    expect(box.hasAttribute('aria-label')).toBe(false);
+    fireEvent.change(box, { target: { value: 'a@x.com\nb' } });
+    fireEvent.blur(box);
+    expect(update).not.toHaveBeenCalled();
+    expect(notify).toHaveBeenCalledWith('error', 'Email inválido', 'Cada email precisa ter de 3 a 254 caracteres.');
+    expect(box.value).toBe('a@x.com\nb');
+  });
   it('rejects more than 10', () => {
     render(<SettingsApp />);
-    const box = screen.getByLabelText('Emails de autor');
+    const box = screen.getByLabelText(/Outros emails de autor/);
     fireEvent.change(box, { target: { value: Array.from({ length: 11 }, (_, i) => `u${i}@x.com`).join('\n') } });
     fireEvent.blur(box);
     expect(update).not.toHaveBeenCalled();

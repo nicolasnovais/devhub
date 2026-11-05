@@ -3,7 +3,9 @@ import type { HeatmapDay } from '../../../shared/types.ts';
 
 const level = (n: number) => (n === 0 ? 0 : n <= 2 ? 1 : n <= 5 ? 2 : n <= 9 ? 3 : 4);
 const date = (day: string) => day.split('-').reverse().join('/');
-export const describeDay = (d: HeatmapDay) => `${date(d.day)}: ${d.total} eventos, ${d.commit} commits, ${d.mission} missões, ${d.deploy} deploys`;
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+export const describeDay = (d: HeatmapDay) =>
+  `${date(d.day)}: ${count(d.total, 'evento', 'eventos')}, ${count(d.commit, 'commit', 'commits')}, ${count(d.mission, 'missão', 'missões')}, ${count(d.deploy, 'deploy', 'deploys')}`;
 
 export function Heatmap({ days }: { days: HeatmapDay[] }) {
   const [active, setActive] = useState(days.length - 1);
@@ -38,6 +40,9 @@ export function Heatmap({ days }: { days: HeatmapDay[] }) {
           />
         ))}
       </div>
+      <p className="heatmap-legend" aria-hidden="true">
+        menos {[0, 1, 2, 3, 4].map((n) => <span key={n} className={`heat-cell heat-${n}`} />)} mais
+      </p>
       {days[active] && <p className="heatmap-summary" aria-live="polite">{describeDay(days[active])}</p>}
     </div>
   );

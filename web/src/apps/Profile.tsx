@@ -64,7 +64,6 @@ export function ProfileApp(_: { winId: string }) {
               ))}
             </ul>
           </section>
-          <button className="btn" disabled={syncing} onClick={() => void sync()}>Sincronizar</button>
           {profile.scanErrors.length > 0 && (
             <ul className="scan-errors">
               {profile.scanErrors.map((s, i) => <li key={i}>{s.project}: {s.message}</li>)}
@@ -72,6 +71,7 @@ export function ProfileApp(_: { winId: string }) {
           )}
         </>
       )}
+      <button className="btn" disabled={syncing} aria-busy={syncing} onClick={() => void sync()}>{syncing ? 'Sincronizando…' : 'Sincronizar'}</button>
     </div>
   );
 }
