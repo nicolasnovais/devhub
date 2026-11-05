@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { lstat, readFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import type { GitBranch, GitCommit, GitCommitDetail, GitDiff, GitOperation, GitStatus } from '../../shared/types.ts';
-import { BRANCH_FORMAT, LOG_FORMAT, parseBranches, parseDiff, parseLog, parseStatusZ } from './parse.ts';
+import { BRANCH_FORMAT, LOG_FORMAT, parseBranches, parseDiff, parseLog, parseStatusZ, patchFor } from './parse.ts';
 import { git, GitError, safeFile } from './run.ts';
 
 const MAX_TEXT = 1_000_000;
@@ -88,3 +88,54 @@ export async function readShow(path: string, hash: string): Promise<GitCommitDet
 
 export const readBranches = async (path: string): Promise<GitBranch[]> =>
   parseBranches(await git(path, [...quiet, 'for-each-ref', `--format=${BRANCH_FORMAT}`, 'refs/heads', 'refs/remotes']));
+
+const paths = (files: string[]) => files.map(safeFile);
+const WRITE = 30_000;
+const LONG = 120_000;
+
+export async function stage(path: string, files: string[]): Promise<void> {
+  await git(path, ['--literal-pathspecs', 'add', '-A', '--', ...paths(files)], { timeoutMs: WRITE });
+}
+
+export async function unstage(path: string, files: string[]): Promise<void> {
+  const hasHead = (await git(path, ['rev-parse', '--verify', '-q', 'HEAD']).catch(() => '')).trim() !== '';
+  const args = hasHead ? ['restore', '--staged', '--'] : ['rm', '-r', '-q', '--cached', '--'];
+  await git(path, ['--literal-pathspecs', ...args, ...paths(files)], { timeoutMs: WRITE });
+}
+
+async function applyHunk(path: string, fileIn: string, hunk: number, diffHash: string, staged: boolean): Promise<void> {
+  const file = safeFile(fileIn);
+  const raw = await rawDiff(path, file, staged);
+  if (hashDiff(raw) !== diffHash) throw new GitError('stale', 'O arquivo mudou. O diff foi recarregado.');
+  const parsed = parseDiff(raw);
+  if (!Number.isInteger(hunk) || hunk < 0 || hunk >= parsed.hunks.length) throw new GitError('stale', 'O trecho não existe mais. O diff foi recarregado.');
+  const patch = patchFor(parsed, hunk);
+  await git(path, ['apply', '--cached', '--recount', '--whitespace=nowarn', ...(staged ? ['--reverse'] : []), '-'], { input: Buffer.from(patch, 'latin1'), timeoutMs: WRITE });
+}
+
+export const stageHunk = (path: string, file: string, hunk: number, hash: string) => applyHunk(path, file, hunk, hash, false);
+export const unstageHunk = (path: string, file: string, hunk: number, hash: string) => applyHunk(path, file, hunk, hash, true);
+
+export const commit = (path: string, message: string): Promise<string> =>
+  git(path, ['commit', '-F', '-'], { input: message, timeoutMs: LONG });
+
+export async function checkBranchName(path: string, name: string): Promise<void> {
+  if (name.startsWith('-')) throw new GitError('failed', 'Nome de branch inválido.');
+  await git(path, ['check-ref-format', '--branch', name]).catch(() => {
+    throw new GitError('failed', 'Nome de branch inválido.');
+  });
+}
+
+export async function createBranch(path: string, name: string, from?: string): Promise<void> {
+  await checkBranchName(path, name);
+  if (from) await checkBranchName(path, from);
+  await git(path, ['switch', '-c', name, ...(from ? [from] : [])], { timeoutMs: WRITE });
+}
+
+export async function switchBranch(path: string, name: string): Promise<void> {
+  await checkBranchName(path, name);
+  const remotes = (await git(path, ['remote'])).split(/\r?\n/).filter(Boolean);
+  const remote = remotes.find((r) => name.startsWith(`${r}/`));
+  if (remote) await git(path, ['switch', '--track', name], { timeoutMs: WRITE });
+  else await git(path, ['switch', name], { timeoutMs: WRITE });
+}

@@ -1,7 +1,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { isAbsolute } from 'node:path';
 
-export type GitErrorKind = 'not_found' | 'timeout' | 'locked' | 'rejected' | 'auth' | 'diverged' | 'dirty' | 'failed';
+export type GitErrorKind = 'not_found' | 'timeout' | 'locked' | 'rejected' | 'auth' | 'diverged' | 'dirty' | 'stale' | 'failed';
 
 export class GitError extends Error {
   kind: GitErrorKind;
