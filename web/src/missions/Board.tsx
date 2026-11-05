@@ -79,8 +79,9 @@ function Column({ id, title, list }: { id: MissionColumn; title: string; list: M
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
           if (e.key !== 'Enter' || !text.trim()) return;
-          void add(text, id);
+          const typed = text;
           setText('');
+          void add(typed, id).then((ok) => { if (!ok) setText((now) => now || typed); });
         }}
       />
       <div className="mission-list">{list.map((m, i) => <Card key={m.id} m={m} next={list[i + 1]?.id ?? null} />)}</div>

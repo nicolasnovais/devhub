@@ -16,7 +16,8 @@ type MissionsStore = {
   selected: number | null;
   load(): Promise<void>;
   set(p: Partial<Pick<MissionsStore, 'project' | 'priority' | 'query' | 'showArchived' | 'showTodos' | 'selected'>>): void;
-  add(title: string, column: MissionColumn): Promise<void>;
+  /** False when the server refused, so the caller can give the text back. */
+  add(title: string, column: MissionColumn): Promise<boolean>;
   move(id: number, column: MissionColumn, beforeId: number | null): Promise<void>;
 };
 
@@ -37,12 +38,14 @@ export const useMissions = create<MissionsStore>((set, get) => ({
   set: (p) => set(p),
   async add(title, column) {
     const clean = title.trim();
-    if (!clean) return;
+    if (!clean) return true;
     try {
       await api.createMission({ title: clean, column, ...(get().project ? { projectPath: get().project } : {}) });
       await get().load();
+      return true;
     } catch (e) {
       void notify('error', 'Não foi possível criar a missão', message(e));
+      return false;
     }
   },
   /** The card keeps its place until the server answers, so a failure needs no rollback. */

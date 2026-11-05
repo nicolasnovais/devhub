@@ -92,6 +92,30 @@ describe('board', () => {
     await waitFor(() => expect(api.createMission).toHaveBeenCalledWith({ title: 'Nova', column: 'backlog', projectPath: 'C:/a' }));
   });
 
+  it('gives the text back when the creation fails', async () => {
+    api.createMission.mockRejectedValue(new Error('falhou'));
+    render(<MissionsApp winId="w" />);
+    const input = await screen.findByLabelText('Nova missão em Backlog') as HTMLInputElement;
+    fireEvent.change(input, { target: { value: 'Nova' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(input.value).toBe('');
+    await waitFor(() => expect(notify).toHaveBeenCalled());
+    await waitFor(() => expect(input.value).toBe('Nova'));
+  });
+
+  it('keeps what was typed after a failed creation', async () => {
+    let fail!: (e: Error) => void;
+    api.createMission.mockImplementation(() => new Promise((_, no) => { fail = no; }));
+    render(<MissionsApp winId="w" />);
+    const input = await screen.findByLabelText('Nova missão em Backlog') as HTMLInputElement;
+    fireEvent.change(input, { target: { value: 'Nova' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.change(input, { target: { value: 'Outra' } });
+    fail(new Error('falhou'));
+    await waitFor(() => expect(notify).toHaveBeenCalled());
+    expect(input.value).toBe('Outra');
+  });
+
   it('moves through the menu', async () => {
     api.moveMission.mockResolvedValue(mk(1, 'Um', { column: 'todo' }));
     render(<MissionsApp winId="w" />);
