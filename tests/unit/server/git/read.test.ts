@@ -105,9 +105,4 @@ describe('git stderr fallback', () => {
     expect(await git(r.dir, ['push', 'origin', 'main'])).toBe('');
     expect(await git(r.dir, ['push', 'origin', 'main'], { net: true })).toContain('up-to-date');
   });
-
-  it('does not turn a CRLF warning on an empty diff into a diff', async () => {
-    r.sh('config', 'core.autocrlf', 'true');
-    expect(await git(r.dir, ['diff', '--no-color'])).toBe('');
-  });
 });

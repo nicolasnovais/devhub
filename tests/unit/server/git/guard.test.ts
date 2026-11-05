@@ -11,6 +11,7 @@ describe('classifyPush', () => {
     expect(classifyPush({ ...base, target: 'main', deploySignal: true }).level).toBe('production');
     expect(classifyPush({ ...base, target: 'dev', deploySignal: true }).level).toBe('preview');
     expect(classifyPush({ ...base, target: 'main', deploySignal: false }).level).toBe('normal');
+    expect(classifyPush({ ...base, target: 'dev', deploySignal: false }).level).toBe('normal');
   });
 });
 

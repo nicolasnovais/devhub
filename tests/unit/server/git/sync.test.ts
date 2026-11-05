@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { writeFileSync } from 'node:fs';
 import { fetchAll, pull, push, pushPreview, readStatus } from '../../../../server/git/ops.ts';
 import { makeRepo } from './fixture.ts';
 
@@ -93,3 +94,74 @@ function remoteCommitAgain() {
   execFileSync('git', ['-c', 'user.email=o@o.o', '-c', 'user.name=O', 'commit', '-q', '--allow-empty', '-m', 'remote2'], { cwd: other });
   execFileSync('git', ['push', '-q'], { cwd: other });
 }
+
+describe('guard hardening', () => {
+  it('never forces through a branch name starting with +', async () => {
+    r.sh('switch', '-q', '-c', 'x');
+    localCommit('xc');
+    r.sh('switch', '-q', 'main');
+    r.sh('switch', '-q', '-c', '+x', '--track', 'origin/main');
+    remoteCommit();
+    await fetchAll(r.dir, () => {});
+    await expect(push(r.dir, await pushPreview(r.dir, opts), () => {})).rejects.toMatchObject({ kind: 'rejected' });
+    expect(execFileSync('git', ['log', '--format=%s', 'main'], { cwd: r.remote, encoding: 'utf8' })).toContain('remote');
+  });
+
+  it('classifies production when the remote HEAD is master and origin/HEAD is not cached', async () => {
+    r.sh('push', '-q', 'origin', 'main:master');
+    execFileSync('git', ['symbolic-ref', 'HEAD', 'refs/heads/master'], { cwd: r.remote });
+    r.write('vercel.json', '{}');
+    r.sh('fetch', '-q');
+    r.sh('switch', '-q', '-c', 'master', '--track', 'origin/master');
+    expect((await pushPreview(r.dir, opts)).guard).toMatchObject({ level: 'production', productionBranch: 'master' });
+  });
+
+  it('prefers the live remote HEAD over a stale cached origin/HEAD', async () => {
+    r.sh('push', '-q', 'origin', 'main:master');
+    execFileSync('git', ['symbolic-ref', 'HEAD', 'refs/heads/master'], { cwd: r.remote });
+    r.sh('remote', 'set-head', 'origin', 'main');
+    r.write('vercel.json', '{}');
+    expect((await pushPreview(r.dir, opts)).guard).toMatchObject({ level: 'preview', productionBranch: 'master' });
+  });
+
+  it('treats master as production when the default branch is unknown', async () => {
+    r.sh('push', '-q', 'origin', 'main:master');
+    execFileSync('git', ['symbolic-ref', 'HEAD', 'refs/heads/nothing'], { cwd: r.remote });
+    r.write('vercel.json', '{}');
+    r.sh('fetch', '-q');
+    r.sh('switch', '-q', '-c', 'master', '--track', 'origin/master');
+    expect((await pushPreview(r.dir, opts)).guard).toMatchObject({ level: 'production', productionBranch: 'master' });
+  });
+
+  it('survives an upstream deleted on the remote', async () => {
+    r.sh('switch', '-q', '-c', 'feat');
+    localCommit('n1');
+    await push(r.dir, await pushPreview(r.dir, opts), () => {});
+    execFileSync('git', ['branch', '-D', 'feat'], { cwd: r.remote });
+    await fetchAll(r.dir, () => {});
+    expect(await pushPreview(r.dir, opts)).toMatchObject({ target: 'feat', commits: [{ subject: 'n1' }] });
+  });
+
+  it('keeps remote and target right for a remote name with a slash', async () => {
+    r.sh('remote', 'add', 'team/prod', r.remote);
+    r.sh('push', '-q', '-u', 'team/prod', 'main');
+    expect(await pushPreview(r.dir, opts)).toMatchObject({ remote: 'team/prod', target: 'main', setUpstream: false });
+  });
+
+  it('treats a local upstream as no upstream', async () => {
+    r.sh('switch', '-q', '-c', 'feat', '--track', 'main');
+    localCommit('n1');
+    expect(await pushPreview(r.dir, opts)).toMatchObject({ remote: 'origin', target: 'feat', setUpstream: true, commits: [{ subject: 'n1' }] });
+  });
+
+  it('refuses pull and pushPreview during a merge', async () => {
+    writeFileSync(join(r.dir, '.git', 'MERGE_HEAD'), r.sh('rev-parse', 'HEAD'));
+    await expect(pull(r.dir, () => {})).rejects.toMatchObject({ kind: 'failed' });
+    await expect(pushPreview(r.dir, opts)).rejects.toMatchObject({ kind: 'failed', message: expect.stringContaining('operação em andamento') });
+  });
+
+  it('is normal for a link without a Vercel project and no files, production for a link alone', async () => {
+    expect((await pushPreview(r.dir, { projectName: 'work', link: { productionBranch: 'main', vercelProjectId: null } })).guard.level).toBe('normal');
+    expect((await pushPreview(r.dir, { projectName: 'work', link: { productionBranch: 'main', vercelProjectId: 'p' } })).guard.level).toBe('production');
+  });
+});

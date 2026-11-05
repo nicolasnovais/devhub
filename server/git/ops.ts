@@ -117,8 +117,15 @@ async function applyHunk(path: string, fileIn: string, hunk: number, diffHash: s
 export const stageHunk = (path: string, file: string, hunk: number, hash: string) => applyHunk(path, file, hunk, hash, false);
 export const unstageHunk = (path: string, file: string, hunk: number, hash: string) => applyHunk(path, file, hunk, hash, true);
 
-export const commit = (path: string, message: string): Promise<string> =>
-  git(path, ['commit', '-F', '-'], { input: message, timeoutMs: LONG });
+const busy = () => new GitError('failed', 'Há uma operação em andamento. Termine no terminal.');
+async function assertIdle(path: string): Promise<void> {
+  if (await operation(path)) throw busy();
+}
+
+export const commit = async (path: string, message: string): Promise<string> => {
+  await assertIdle(path);
+  return git(path, ['commit', '-F', '-'], { input: message, timeoutMs: LONG });
+};
 
 export async function checkBranchName(path: string, name: string): Promise<void> {
   if (name.startsWith('-')) throw new GitError('failed', 'Nome de branch inválido.');
@@ -128,12 +135,14 @@ export async function checkBranchName(path: string, name: string): Promise<void>
 }
 
 export async function createBranch(path: string, name: string, from?: string): Promise<void> {
+  await assertIdle(path);
   await checkBranchName(path, name);
   if (from) await checkBranchName(path, from);
   await git(path, ['switch', '-c', name, ...(from ? [from] : [])], { timeoutMs: WRITE });
 }
 
 export async function switchBranch(path: string, name: string): Promise<void> {
+  await assertIdle(path);
   await checkBranchName(path, name);
   const remotes = (await git(path, ['remote'])).split(/\r?\n/).filter(Boolean);
   const remote = remotes.find((r) => name.startsWith(`${r}/`));
@@ -143,27 +152,48 @@ export async function switchBranch(path: string, name: string): Promise<void> {
 
 type PushLink = { productionBranch: string | null; vercelProjectId: string | null } | null;
 
-async function defaultBranch(path: string, remote: string): Promise<string> {
-  const ref = await git(path, ['symbolic-ref', '-q', '--short', `refs/remotes/${remote}/HEAD`]).catch(() => '');
-  return ref.trim().replace(`${remote}/`, '') || 'main';
+/** The remote's default branch: live from the remote, then the cached ref. Null when unknown. */
+async function defaultBranch(path: string, remote: string): Promise<string | null> {
+  const live = await git(path, ['ls-remote', '--symref', remote, 'HEAD'], { net: true, timeoutMs: 10_000 }).catch(() => '');
+  const m = /^ref: refs\/heads\/(\S+)\s+HEAD/m.exec(live);
+  if (m) return m[1];
+  const prefix = `refs/remotes/${remote}/`;
+  const ref = (await git(path, ['symbolic-ref', '-q', `${prefix}HEAD`]).catch(() => '')).trim();
+  return ref.startsWith(prefix) ? ref.slice(prefix.length) : null;
+}
+
+/** Remote and target branch of the upstream. A missing or local upstream counts as none. */
+async function upstreamOf(path: string, branch: string): Promise<{ remote: string; target: string } | null> {
+  const out = await git(path, [...quiet, 'for-each-ref', '--format=%(upstream:remotename)%1f%(upstream:remoteref)', `refs/heads/${branch}`]);
+  const [remote = '', ref = ''] = out.replace(/\r?\n$/, '').split('\x1f');
+  if (!remote || remote === '.' || !ref.startsWith('refs/heads/')) return null;
+  return { remote, target: ref.slice('refs/heads/'.length) };
 }
 
 export async function pushPreview(path: string, o: { projectName: string; link: PushLink }): Promise<PushPreview> {
   const s = await readStatus(path);
+  if (s.operation) throw busy();
   if (!s.branch) throw new GitError('failed', 'HEAD destacado: troque para uma branch antes do push.');
-  const [remote, target] = s.upstream ? [s.upstream.slice(0, s.upstream.indexOf('/')), s.upstream.slice(s.upstream.indexOf('/') + 1)] : ['origin', s.branch];
-  const range = s.upstream ? [`${s.upstream}..HEAD`] : ['HEAD', '--not', '--remotes'];
+  const up = await upstreamOf(path, s.branch);
+  const remote = up?.remote ?? 'origin';
+  const target = up?.target ?? s.branch;
+  const tracking = `refs/remotes/${remote}/${target}`;
+  const resolves = up ? (await git(path, ['rev-parse', '--verify', '-q', tracking]).catch(() => '')).trim() !== '' : false;
+  const range = resolves ? [`${tracking}..HEAD`] : ['HEAD', '--not', '--remotes'];
   const commits = parseLog(await git(path, [...quiet, 'log', `--format=${LOG_FORMAT}`, '-n', '200', ...range]));
-  const productionBranch = o.link?.productionBranch ?? (await defaultBranch(path, remote));
+  const known = o.link?.productionBranch || (await defaultBranch(path, remote));
+  const productionBranch = known || (target === 'main' || target === 'master' ? target : 'main');
   const guard = classifyPush({ projectName: o.projectName, target, productionBranch, deploySignal: hasDeploySignal(path, !!o.link?.vercelProjectId) });
-  return { remote, branch: s.branch, target, setUpstream: !s.upstream, commits, guard };
+  return { remote, branch: s.branch, target, setUpstream: !up, commits, guard };
 }
 
 export const push = (path: string, p: PushPreview, onLine: (l: string) => void): Promise<string> =>
-  git(path, ['push', '--progress', ...(p.setUpstream ? ['-u'] : []), p.remote, `${p.branch}:refs/heads/${p.target}`], { net: true, timeoutMs: LONG, onLine });
+  git(path, ['push', '--progress', ...(p.setUpstream ? ['-u'] : []), p.remote, `refs/heads/${p.branch}:refs/heads/${p.target}`], { net: true, timeoutMs: LONG, onLine });
 
-export const pull = (path: string, onLine: (l: string) => void): Promise<string> =>
-  git(path, ['pull', '--ff-only', '--progress'], { net: true, timeoutMs: LONG, onLine });
+export const pull = async (path: string, onLine: (l: string) => void): Promise<string> => {
+  await assertIdle(path);
+  return git(path, ['pull', '--ff-only', '--progress'], { net: true, timeoutMs: LONG, onLine });
+};
 
 export const fetchAll = (path: string, onLine: (l: string) => void): Promise<string> =>
   git(path, ['fetch', '--prune', '--progress'], { net: true, timeoutMs: LONG, onLine });
