@@ -1,4 +1,4 @@
-import type { BatchResult, DeployLink, DeploymentsInfo, GitBranch, GitCommit, GitCommitDetail, GitDiff, GitOutput, GitStatus, MigrationsInfo, PushPreview, TokenInfo, VercelProject, Eol, FileDraft, FileEntry, FilesInfo, FileStat, FileText, Health, HistoryRange, NamesResult, Notification, NotificationKind, Project, ProjectsState, PtySessionInfo, RecentFile, Sample, Settings, ShellId, ShellOption, SystemInfo, WindowRow, Workspace } from '../../../shared/types.ts';
+import type { Mission, MissionColumn, MissionCreate, MissionPatch, TodoList, BatchResult, DeployLink, DeploymentsInfo, GitBranch, GitCommit, GitCommitDetail, GitDiff, GitOutput, GitStatus, MigrationsInfo, PushPreview, TokenInfo, VercelProject, Eol, FileDraft, FileEntry, FilesInfo, FileStat, FileText, Health, HistoryRange, NamesResult, Notification, NotificationKind, Project, ProjectsState, PtySessionInfo, RecentFile, Sample, Settings, ShellId, ShellOption, SystemInfo, WindowRow, Workspace } from '../../../shared/types.ts';
 
 export class ApiError extends Error {
   status: number;
@@ -112,4 +112,15 @@ export const api = {
   migrations: (path: string) => req<MigrationsInfo>('GET', `/api/deploy/migrations?path=${enc(path)}`),
   markMigration: (path: string, file?: string) => req<void>('PUT', '/api/deploy/migrations/mark', { path, ...(file ? { file } : {}) }),
   unmarkMigration: (path: string, file: string) => req<void>('DELETE', '/api/deploy/migrations/mark', { path, file }),
+  missions: (archived: boolean) => req<Mission[]>('GET', `/api/missions?archived=${archived ? 1 : 0}`),
+  createMission: (m: MissionCreate) => req<Mission>('POST', '/api/missions', m),
+  patchMission: (id: number, p: MissionPatch) => req<Mission>('PATCH', `/api/missions/${id}`, p),
+  moveMission: (id: number, column: MissionColumn, beforeId: number | null) => req<Mission>('POST', `/api/missions/${id}/move`, { column, beforeId }),
+  archiveMission: (id: number, archived: boolean) => req<Mission>('POST', `/api/missions/${id}/archive`, { archived }),
+  deleteMission: (id: number) => req<void>('DELETE', `/api/missions/${id}`),
+  setSubtasks: (id: number, subtasks: { text: string; done: boolean }[]) => req<Mission>('PUT', `/api/missions/${id}/subtasks`, { subtasks }),
+  missionCommits: (id: number) => req<GitCommit[]>('GET', `/api/missions/${id}/commits`),
+  missionTodos: (project: string) => req<TodoList>('GET', `/api/missions/todos?project=${enc(project)}`),
+  convertTodo: (project: string, file: string, hash: string) => req<Mission>('POST', '/api/missions/todos/convert', { project, file, hash }),
+  dismissTodo: (project: string, hash: string) => req<void>('POST', '/api/missions/todos/dismiss', { project, hash }),
 };

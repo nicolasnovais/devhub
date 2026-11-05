@@ -31,10 +31,10 @@ describe('apps registry', () => {
   });
 
   it('renders placeholders that announce their delivery', () => {
-    const files = appById('missoes')!;
+    const files = appById('perfil')!;
     const C = files.component;
     render(<C winId="w" />);
-    expect(screen.getByText('Chega na E4')).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Missões' })).toBeTruthy();
+    expect(screen.getByText('Chega na E5')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Perfil' })).toBeTruthy();
   });
 });
