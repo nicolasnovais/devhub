@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createBus } from '../../../../server/bus.ts';
 import { createEngine } from '../../../../server/gamification/engine.ts';
+import { GitError } from '../../../../server/git/run.ts';
 import type { ScannedCommit } from '../../../../server/gamification/scan.ts';
 import { openDb, type Db } from '../../../../server/db.ts';
 import * as repo from '../../../../server/repo.ts';
@@ -105,7 +106,8 @@ describe('commits', () => {
     t.s.now = NOW + 1;
     await t.engine.sync({ commits: true });
     const p = t.engine.profile();
-    expect(p.scanErrors).toEqual([{ project: 'a', message: 'boom' }]);
+    expect(p.scanErrors).toEqual([{ project: 'a', message: 'Não foi possível ler o histórico deste projeto.' }]);
+    expect(t.logged).toHaveLength(2); // the original error stays in the log
     expect(p.xp).toBe(10);
   });
 
@@ -309,6 +311,43 @@ describe('scan windows per project', () => {
     await t.engine.sync({ commits: true });
     await t.engine.sync({ commits: true });
     expect(since(t, 'C:/p/a')).toEqual([FULL, FULL, INC]);
+  });
+
+  it('shows only authored pt-BR text for scan failures, and logs the original', async () => {
+    const dubious = new GitError('failed', 'x', "fatal: detected dubious ownership in repository\n\tgit config --global --add safe.directory C:/p/a");
+    const t = setup({ projects: [proj('a'), proj('b'), proj('c')], commits: { 'C:/p/a': dubious, 'C:/p/b': new GitError('timeout', 'O git passou do tempo limite: log.'), 'C:/p/c': new GitError('failed', 'fatal: bad object 123', 'fatal: bad object 123') } });
+    await t.engine.sync({ commits: true });
+    const msgs = t.engine.profile().scanErrors.map((e) => e.message);
+    expect(msgs).toEqual(['O git recusou esta pasta porque ela pertence a outro usuário do Windows.', 'O git passou do tempo limite: log.', 'Não foi possível ler o histórico deste projeto.']);
+    for (const m of msgs) expect(m).not.toMatch(/fatal|git config|safe\.directory/);
+    expect(t.logged).toHaveLength(3);
+  });
+
+  it('falls back to the short window when the full read times out, and still reports it', async () => {
+    const T = new GitError('timeout', 'O git passou do tempo limite: log.');
+    const t = setup({
+      read: async (_p, since) => {
+        if (since < NOW - 100 * DAY) throw T;
+        return since >= NOW - 14 * DAY - 1 ? [commit('late', NOW + 1000)] : [];
+      },
+    });
+    await t.engine.sync({ commits: true }); // first run: no lastScanAt, nothing to fall back to
+    expect(t.reads.map((r) => r.since)).toEqual([NOW - 365 * DAY]);
+    t.s.now = NOW + 3_600_000;
+    await t.engine.sync({ commits: true });
+    expect(t.reads.map((r) => r.since)).toEqual([NOW - 365 * DAY, t.s.now - 365 * DAY, NOW - 14 * DAY]);
+    expect(t.engine.profile().xp).toBe(10);
+    expect(t.engine.profile().scanErrors).toHaveLength(1);
+  });
+
+  it('forgets the full-read mark of a project that left the list', async () => {
+    const t = setup();
+    await t.engine.sync({ commits: true });
+    t.s.projects = [];
+    await t.engine.sync({ commits: true });
+    t.s.projects = [proj('a')];
+    await t.engine.sync({ commits: true });
+    expect(t.reads.map((r) => r.since === NOW - 365 * DAY || r.since === t.s.now - 365 * DAY)).toEqual([true, true]);
   });
 
   it('counts an unhidden project as new, and a first run without projects reads nothing yet', async () => {

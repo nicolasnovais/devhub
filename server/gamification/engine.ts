@@ -3,7 +3,7 @@ import type { Deployment, GamificationProfile, HeatmapDay, Mission, Notification
 import type { Db } from '../db.ts';
 import { pathKey } from '../paths.ts';
 import * as repo from '../repo.ts';
-import type { ScannedCommit } from './scan.ts';
+import { scanMessage, type ScannedCommit } from './scan.ts';
 
 const DAY = 86_400_000;
 const FULL_WINDOW = 365 * DAY;
@@ -74,23 +74,38 @@ export function createEngine(d: EngineDeps): Engine {
       fullyRead.clear();
     }
     const limit = now() + DAY;
+    const seen = new Set<string>();
     for (const p of d.projects()) {
       const pk = pathKey(p.path);
+      seen.add(pk);
       if (p.hidden || p.missing || !p.hasGit) {
         fullyRead.delete(pk);
         continue;
       }
       if (stopped) break;
       const isFull = !fullyRead.has(pk) || lastScanAt === null;
-      try {
-        for (const c of await d.readCommits(p.path, isFull ? now() - FULL_WINDOW : lastScanAt! - OVERLAP, extra)) {
+      const read = async (since: number) => {
+        for (const c of await d.readCommits(p.path, since, extra)) {
           if (c.at <= limit) list.push({ sourceKey: c.key, kind: 'commit', tag: null, label: c.subject, projectPath: p.path, occurredAt: c.at, base: XP_COMMIT });
         }
+      };
+      try {
+        await read(isFull ? now() - FULL_WINDOW : lastScanAt! - OVERLAP);
         if (isFull) full.push(pk);
       } catch (e) {
-        errors.push({ project: p.name, message: e instanceof Error ? e.message : String(e) });
+        log(e);
+        errors.push({ project: p.name, message: scanMessage(e) });
+        // A year that always times out must not hide new commits: read the short window too. The project stays unmarked.
+        if (isFull && lastScanAt !== null && (e as { kind?: string }).kind === 'timeout') {
+          try {
+            await read(lastScanAt - OVERLAP);
+          } catch (e2) {
+            log(e2);
+          }
+        }
       }
     }
+    for (const k of [...fullyRead]) if (!seen.has(k)) fullyRead.delete(k);
     return { list, full, errors };
   };
 

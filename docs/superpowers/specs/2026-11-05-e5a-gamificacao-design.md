@@ -151,23 +151,25 @@ O código de missões não muda. Sair de `done` e voltar não dá XP de novo, e 
 
 Um evento é contado quando `occurred_at` é igual ou posterior a `started_at`. Commit com data mais de 1 dia no futuro não entra.
 
-Ao final, se algo mudou, o servidor emite `gamification:updated`. Subir de nível ou desbloquear conquista cria notificação pelo fluxo existente. A primeira sincronização importa histórico sem notificar.
+Ao final, o servidor emite `gamification:updated` apenas se entraram eventos ou conquistas, ou se a lista de erros de leitura mudou. Uma leitura sem novidade não emite nada. Por isso o navegador recarrega o perfil toda vez que o WebSocket reconecta. Subir de nível ou desbloquear conquista cria notificação pelo fluxo existente. A primeira sincronização importa histórico sem notificar.
 
 ### 5.2 Leitura de commits
 
 `scan.ts` percorre projetos visíveis com git, um por vez, usando o runner de `server/git/run.ts`:
 
 ```
-git --no-optional-locks log HEAD --branches --tags --remotes --no-merges --since=<data> --format=<hash, email, data de autor, assunto>
+git --no-optional-locks log HEAD --branches --tags --remotes --no-merges --since=<data> --format=<email, data de autor, assunto> --
 ```
 
-- Ao iniciar, a janela é de 365 dias. Nas leituras seguintes, é de 14 dias antes de `last_scan_at`.
+- A janela é de 365 dias para um projeto até uma leitura dele dar certo, e de novo quando a lista de emails muda, quando ele volta a aparecer depois de oculto, ausente ou removido, e a cada início do servidor. Depois disso, é de 14 dias antes de `last_scan_at`. Se a leitura de 365 dias estoura o tempo e já existe `last_scan_at`, a janela curta é lida na mesma passada, o erro continua visível e o projeto segue sem a marca de leitura completa.
+- A chave de um commit é um hash do email, da data e do assunto. O hash do git não é lido.
 - Timeout de 30 s por projeto. Falha em um projeto registra o erro e não interrompe os outros.
-- Repositório sem commits é tratado como lista vazia.
+- Repositório sem commits em `HEAD` é tratado como lista vazia. Limite conhecido: uma branch órfã também parece vazia, e as outras branches só voltam a ser lidas quando houver um commit em `HEAD`.
+- Erros mostrados no Perfil são textos fixos em pt-BR (tempo limite, git ausente, repositório em uso, pasta de outro usuário do Windows, ou "Não foi possível ler o histórico deste projeto."). A saída original do git fica só no log do servidor.
 - O autor é reconhecido quando o email, sem diferença de maiúsculas, aparece em `git config user.email` do projeto ou em `gamificationEmails`, nova configuração opcional.
 - Projeto oculto deixa de ser lido, e seus eventos ficam.
 
-Nenhum email sai da máquina. A API devolve apenas a contagem de emails configurados.
+Nenhum email sai da máquina. A API de perfil devolve apenas a contagem de emails configurados. A lista fica em `GET /api/settings`, que a seção 6.3 usa.
 
 ### 5.3 API
 
@@ -193,7 +195,7 @@ Substitui o placeholder em `web/src/apps/registry.tsx`, com código em `web/src/
 - **Conquistas:** grade com data de desbloqueio ou progresso, como `37/100`.
 - **Sincronizar:** botão que chama `POST /api/gamification/sync` e mostra falhas por projeto.
 
-O app segue a paleta aprovada, com texto de ao menos 13px. A intensidade do heatmap usa ciano e também aparece em texto, sem depender só da cor.
+O app segue a paleta aprovada, com texto de ao menos 13px. O chip do nível mantém os 12px dos outros chips da barra superior. A intensidade do heatmap usa ciano e também aparece em texto, sem depender só da cor.
 
 ### 6.2 Barra superior
 
@@ -207,7 +209,7 @@ A seção Perfil em Configurações edita `gamificationEmails`, lista de até 10
 
 - **Unitários de servidor:** migration, XP, teto parcial, `started_at`, chave de commit após `rebase`, repetição de sincronização, sequência em dia sem evento, conquistas, leitura de autor com repositório real e falha isolada por projeto.
 - **Unitários de interface:** heatmap, progresso, chip, estados vazio e sem banco, e campo de emails.
-- **E2E:** commit novo em repositório temporário dá XP, missão concluída dá XP uma só vez, conquista aparece e o Perfil mantém os dados depois de reiniciar.
+- **E2E:** commit novo em repositório temporário dá XP, missão concluída dá XP uma só vez, conquista aparece e o Perfil mantém os dados depois de recarregar a página. O reinício do servidor é coberto por um teste unitário com banco em arquivo e pelo checklist manual.
 
 ## 8. Critérios de pronto
 

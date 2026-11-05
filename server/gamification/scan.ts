@@ -6,6 +6,15 @@ export type ScannedCommit = { key: string; subject: string; at: number };
 export const commitKey = (email: string, seconds: number, subject: string): string =>
   `commit:${createHash('sha256').update(`${email.toLowerCase()}\0${seconds}\0${subject}`).digest('hex')}`;
 
+/** Short pt-BR text for the Perfil. The git output itself stays in the server log. */
+export function scanMessage(e: unknown): string {
+  if (e instanceof GitError) {
+    if (e.kind === 'timeout' || e.kind === 'not_found' || e.kind === 'locked') return e.message;
+    if (/dubious ownership|safe\.directory/.test(e.output)) return 'O git recusou esta pasta porque ela pertence a outro usuário do Windows.';
+  }
+  return 'Não foi possível ler o histórico deste projeto.';
+}
+
 /** The one message of a repository with no commit at all. */
 const noHistory = (e: unknown) => e instanceof GitError && /bad revision 'HEAD'/.test(e.output);
 
