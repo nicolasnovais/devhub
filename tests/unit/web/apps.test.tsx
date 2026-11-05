@@ -30,11 +30,17 @@ describe('apps registry', () => {
     expect(a.future).toBeFalsy();
   });
 
+  it('registers Perfil as a real E5 app', () => {
+    const a = appById('perfil')!;
+    expect(a).toMatchObject({ stage: 'E5', singleton: true, icon: 'user' });
+    expect(a.future).toBeFalsy();
+  });
+
   it('renders placeholders that announce their delivery', () => {
-    const files = appById('perfil')!;
+    const files = appById('claude')!;
     const C = files.component;
     render(<C winId="w" />);
-    expect(screen.getByText('Chega na E5')).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Perfil' })).toBeTruthy();
+    expect(screen.getByText('Chega na E6')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Claude' })).toBeTruthy();
   });
 });

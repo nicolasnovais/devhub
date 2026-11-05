@@ -6,6 +6,7 @@ import type { IconName } from './icons.tsx';
 import { MissionsApp } from './Missions.tsx';
 import { NotificationsApp } from './Notifications.tsx';
 import { makePlaceholder } from './Placeholder.tsx';
+import { ProfileApp } from './Profile.tsx';
 import { ProjectPanelApp } from './ProjectPanel.tsx';
 import { ProjectsApp } from './Projects.tsx';
 import { SearchApp } from './Search.tsx';
@@ -45,7 +46,7 @@ export const APPS: AppDef[] = [
   { id: 'busca', title: 'Busca', icon: 'search', stage: 'E3', singleton: true, size: { w: 0.5, h: 0.72 }, component: SearchApp },
   { id: 'git', title: 'Git & Deploy', icon: 'branch', stage: 'E4', singleton: true, size: { w: 0.72, h: 0.82 }, component: GitApp },
   { id: 'missoes', title: 'Missões', icon: 'list', stage: 'E4', singleton: true, size: { w: 0.78, h: 0.82 }, component: MissionsApp },
-  future('perfil', 'Perfil', 'user', 'E5', ['dar XP por commits, deploys e missões', 'mostrar nível, conquistas e chefões']),
+  { id: 'perfil', title: 'Perfil', icon: 'user', stage: 'E5', singleton: true, size: { w: 0.62, h: 0.84 }, component: ProfileApp },
   future('claude', 'Claude', 'spark', 'E6', ['conversar com o Claude dentro do OS', 'receber comandos de voz (Jarvis)']),
 ];
 

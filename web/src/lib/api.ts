@@ -1,4 +1,4 @@
-import type { Mission, MissionColumn, MissionCreate, MissionPatch, TodoList, BatchResult, DeployLink, DeploymentsInfo, GitBranch, GitCommit, GitCommitDetail, GitDiff, GitOutput, GitStatus, MigrationsInfo, PushPreview, TokenInfo, VercelProject, Eol, FileDraft, FileEntry, FilesInfo, FileStat, FileText, Health, HistoryRange, NamesResult, Notification, NotificationKind, Project, ProjectsState, PtySessionInfo, RecentFile, Sample, Settings, ShellId, ShellOption, SystemInfo, WindowRow, Workspace } from '../../../shared/types.ts';
+import type { GamificationProfile, Mission, MissionColumn, MissionCreate, MissionPatch, TodoList, BatchResult, DeployLink, DeploymentsInfo, GitBranch, GitCommit, GitCommitDetail, GitDiff, GitOutput, GitStatus, MigrationsInfo, PushPreview, TokenInfo, VercelProject, Eol, FileDraft, FileEntry, FilesInfo, FileStat, FileText, Health, HistoryRange, NamesResult, Notification, NotificationKind, Project, ProjectsState, PtySessionInfo, RecentFile, Sample, Settings, ShellId, ShellOption, SystemInfo, WindowRow, Workspace } from '../../../shared/types.ts';
 
 export class ApiError extends Error {
   status: number;
@@ -112,6 +112,8 @@ export const api = {
   migrations: (path: string) => req<MigrationsInfo>('GET', `/api/deploy/migrations?path=${enc(path)}`),
   markMigration: (path: string, file?: string) => req<void>('PUT', '/api/deploy/migrations/mark', { path, ...(file ? { file } : {}) }),
   unmarkMigration: (path: string, file: string) => req<void>('DELETE', '/api/deploy/migrations/mark', { path, file }),
+  gamificationProfile: () => req<GamificationProfile>('GET', '/api/gamification/profile'),
+  gamificationSync: () => req<GamificationProfile>('POST', '/api/gamification/sync'),
   missions: (archived: boolean) => req<Mission[]>('GET', `/api/missions?archived=${archived ? 1 : 0}`),
   createMission: (m: MissionCreate) => req<Mission>('POST', '/api/missions', m),
   patchMission: (id: number, p: MissionPatch) => req<Mission>('PATCH', `/api/missions/${id}`, p),

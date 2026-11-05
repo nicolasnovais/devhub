@@ -56,6 +56,33 @@ function ProjectsSettings() {
   );
 }
 
+function ProfileSettings() {
+  const { settings, update } = useSettings();
+  const joined = settings.gamificationEmails.join('\n');
+  return (
+    <section>
+      <h3>Perfil</h3>
+      <label className="field">
+        <span>Outros emails de autor dos seus commits, um por linha.</span>
+        <textarea
+          key={joined}
+          rows={3}
+          defaultValue={joined}
+          aria-label="Emails de autor"
+          onBlur={(e) => {
+            const emails = e.target.value.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+            if (emails.length > 10) {
+              void notify('error', 'Muitos emails', 'Use no máximo 10 emails.');
+              return;
+            }
+            if (emails.join('\n') !== joined) void update({ gamificationEmails: emails });
+          }}
+        />
+      </label>
+    </section>
+  );
+}
+
 function FilesSettings() {
   const { settings, update } = useSettings();
   const info = useFiles((s) => s.info);
@@ -166,6 +193,7 @@ export function SettingsApp(_props: { winId?: string }) {
 
       <ProjectsSettings />
       <FilesSettings />
+      <ProfileSettings />
       <TokenSettings />
 
       <section>

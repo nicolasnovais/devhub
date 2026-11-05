@@ -2,6 +2,7 @@ import type { WsEvent } from '../../../shared/types.ts';
 import { useDeploy } from '../deploy/store.ts';
 import { useGit } from '../git/store.ts';
 import { setFilesSender, useFiles } from '../files/store.ts';
+import { useProfile } from '../profile/store.ts';
 import { useMissions } from '../missions/store.ts';
 import { useNotify } from '../notify/store.ts';
 import { samePath, useProjects } from '../projects/store.ts';
@@ -30,6 +31,9 @@ export function handleEvent(e: WsEvent): void {
       break;
     case 'missions:updated':
       void useMissions.getState().load();
+      break;
+    case 'gamification:updated':
+      void useProfile.getState().load();
       break;
     case 'files:changed':
       useFiles.getState().changed(e.data);
