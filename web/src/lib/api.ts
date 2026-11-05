@@ -1,4 +1,4 @@
-import type { BatchResult, Eol, FileDraft, FileEntry, FilesInfo, FileStat, FileText, Health, HistoryRange, NamesResult, Notification, NotificationKind, Project, ProjectsState, PtySessionInfo, RecentFile, Sample, Settings, ShellId, ShellOption, SystemInfo, WindowRow, Workspace } from '../../../shared/types.ts';
+import type { BatchResult, DeployLink, DeploymentsInfo, GitBranch, GitCommit, GitCommitDetail, GitDiff, GitOutput, GitStatus, MigrationsInfo, PushPreview, TokenInfo, VercelProject, Eol, FileDraft, FileEntry, FilesInfo, FileStat, FileText, Health, HistoryRange, NamesResult, Notification, NotificationKind, Project, ProjectsState, PtySessionInfo, RecentFile, Sample, Settings, ShellId, ShellOption, SystemInfo, WindowRow, Workspace } from '../../../shared/types.ts';
 
 export class ApiError extends Error {
   status: number;
@@ -82,4 +82,31 @@ export const api = {
   getDraft: (path: string) => req<FileDraft>('GET', `/api/files/drafts?path=${enc(path)}`),
   putDraft: (d: { path: string; content: string; baseMtime: number; baseSize: number }) => req<void>('PUT', '/api/files/drafts', d),
   deleteDraft: (path: string) => req<void>('DELETE', '/api/files/drafts', { path }),
+  gitStatus: (path: string) => req<GitStatus>('GET', `/api/git/status?path=${enc(path)}`),
+  gitDiff: (path: string, file: string, staged: boolean) => req<GitDiff>('GET', `/api/git/diff?path=${enc(path)}&file=${enc(file)}&staged=${staged}`),
+  gitStage: (path: string, files: string[]) => req<void>('POST', '/api/git/stage', { path, files }),
+  gitUnstage: (path: string, files: string[]) => req<void>('POST', '/api/git/unstage', { path, files }),
+  gitStageHunk: (path: string, file: string, hunk: number, diffHash: string) => req<void>('POST', '/api/git/stage-hunk', { path, file, hunk, diffHash }),
+  gitUnstageHunk: (path: string, file: string, hunk: number, diffHash: string) => req<void>('POST', '/api/git/unstage-hunk', { path, file, hunk, diffHash }),
+  gitCommit: (path: string, message: string) => req<GitOutput>('POST', '/api/git/commit', { path, message }),
+  gitPushPreview: (path: string) => req<PushPreview>('GET', `/api/git/push-preview?path=${enc(path)}`),
+  gitPush: (path: string, confirmName?: string) => req<GitOutput>('POST', '/api/git/push', { path, ...(confirmName === undefined ? {} : { confirmName }) }),
+  gitPull: (path: string) => req<GitOutput>('POST', '/api/git/pull', { path }),
+  gitFetch: (path: string) => req<GitOutput>('POST', '/api/git/fetch', { path }),
+  gitLog: (path: string, skip: number) => req<GitCommit[]>('GET', `/api/git/log?path=${enc(path)}&skip=${skip}`),
+  gitShow: (path: string, hash: string) => req<GitCommitDetail>('GET', `/api/git/show?path=${enc(path)}&hash=${hash}`),
+  gitBranches: (path: string) => req<GitBranch[]>('GET', `/api/git/branches?path=${enc(path)}`),
+  gitCreateBranch: (path: string, name: string, from?: string) => req<void>('POST', '/api/git/branch', { path, name, ...(from ? { from } : {}) }),
+  gitSwitch: (path: string, name: string) => req<void>('POST', '/api/git/switch', { path, name }),
+  deployToken: () => req<TokenInfo>('GET', '/api/deploy/token'),
+  deploySetToken: (token: string) => req<TokenInfo>('PUT', '/api/deploy/token', { token }),
+  deployClearToken: () => req<void>('DELETE', '/api/deploy/token'),
+  deployProjects: (path: string) => req<{ projects: VercelProject[]; suggested: string | null }>('GET', `/api/deploy/projects?path=${enc(path)}`),
+  deployLink: (path: string) => req<DeployLink>('GET', `/api/deploy/link?path=${enc(path)}`),
+  deploySetLink: (l: Omit<DeployLink, 'projectPath'> & { path: string }) => req<DeployLink>('PUT', '/api/deploy/link', l),
+  deployments: (path: string) => req<DeploymentsInfo>('GET', `/api/deploy/deployments?path=${enc(path)}`),
+  deployLog: (path: string, id: string) => req<{ log: string }>('GET', `/api/deploy/deployments/${enc(id)}/log?path=${enc(path)}`),
+  migrations: (path: string) => req<MigrationsInfo>('GET', `/api/deploy/migrations?path=${enc(path)}`),
+  markMigration: (path: string, file?: string) => req<void>('PUT', '/api/deploy/migrations/mark', { path, ...(file ? { file } : {}) }),
+  unmarkMigration: (path: string, file: string) => req<void>('DELETE', '/api/deploy/migrations/mark', { path, file }),
 };

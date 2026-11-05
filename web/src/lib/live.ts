@@ -1,7 +1,8 @@
 import type { WsEvent } from '../../../shared/types.ts';
+import { useGit } from '../git/store.ts';
 import { setFilesSender, useFiles } from '../files/store.ts';
 import { useNotify } from '../notify/store.ts';
-import { useProjects } from '../projects/store.ts';
+import { samePath, useProjects } from '../projects/store.ts';
 import { usePty } from '../pty/store.ts';
 import { useTelemetry } from '../telemetry/store.ts';
 import { connectWs } from './ws.ts';
@@ -17,6 +18,10 @@ export function handleEvent(e: WsEvent): void {
     case 'projects':
       useProjects.getState().set(e.data);
       if (useFiles.getState().info) void useFiles.getState().load().catch(() => {});
+      if (useGit.getState().path) void useGit.getState().refresh();
+      break;
+    case 'git:progress':
+      if (samePath(useGit.getState().path, e.data.path)) useGit.setState({ progress: e.data.line });
       break;
     case 'files:changed':
       useFiles.getState().changed(e.data);

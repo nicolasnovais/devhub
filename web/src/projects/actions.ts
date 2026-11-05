@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import type { KeepAwakeMode, Project } from '../../../shared/types.ts';
 import { useActions, type Action } from '../actions/registry.ts';
+import { openGit } from '../git/open.ts';
 import { useSettings } from '../settings/store.ts';
 import { newTerminalTab, runScript } from '../terminal/actions.ts';
 import { useWorkspaces } from '../workspaces/store.ts';
@@ -23,6 +24,7 @@ export function useProjectActions(): void {
       ...visible.flatMap((p) =>
         Object.keys(p.scripts).map((s) => ({ id: `script:${p.path}:${s}`, title: `Rodar ${s} de ${p.name}`, group: 'script', keywords: p.scripts[s], run: () => runScript(p, s) })),
       ),
+      ...visible.filter((p) => p.hasGit).map((p) => ({ id: `git:${p.path}`, title: `Git: ${p.name}`, group: 'git', keywords: 'commit push deploy branch', run: () => openGit(p.path) })),
       {
         id: 'term:new', title: 'Novo terminal aqui', group: 'terminal', keywords: 'shell powershell bash',
         run: () => {

@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react';
 import { AboutApp } from './About.tsx';
 import { FilesApp } from './Files.tsx';
+import { GitApp } from './Git.tsx';
 import type { IconName } from './icons.tsx';
 import { NotificationsApp } from './Notifications.tsx';
 import { makePlaceholder } from './Placeholder.tsx';
@@ -41,7 +42,7 @@ export const APPS: AppDef[] = [
   { id: 'telemetria', title: 'Telemetria', icon: 'pulse', stage: 'E2', singleton: true, size: { w: 0.5, h: 0.78 }, component: TelemetryApp },
   { id: 'arquivos', title: 'Arquivos', icon: 'folder', stage: 'E3', singleton: true, size: { w: 0.62, h: 0.78 }, component: FilesApp },
   { id: 'busca', title: 'Busca', icon: 'search', stage: 'E3', singleton: true, size: { w: 0.5, h: 0.72 }, component: SearchApp },
-  future('git', 'Git & Deploy', 'branch', 'E4', ['mostrar status e diff dos repositórios', 'fazer commit e push com confirmação', 'acompanhar Vercel e migrations do Supabase']),
+  { id: 'git', title: 'Git & Deploy', icon: 'branch', stage: 'E4', singleton: true, size: { w: 0.72, h: 0.82 }, component: GitApp },
   future('missoes', 'Missões', 'list', 'E4', ['organizar tarefas em kanban', 'ligar checklists e specs aos projetos']),
   future('perfil', 'Perfil', 'user', 'E5', ['dar XP por commits, deploys e missões', 'mostrar nível, conquistas e chefões']),
   future('claude', 'Claude', 'spark', 'E6', ['conversar com o Claude dentro do OS', 'receber comandos de voz (Jarvis)']),

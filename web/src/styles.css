@@ -426,3 +426,17 @@ h1, h2, h3 { font-family: var(--head); font-weight: 600; }
 .name-hits button:hover { background: rgba(0, 229, 245, 0.08); }
 .name-hits span { font-size: 12px; color: var(--mute); }
 .name-hits .empty, .filter-foot { padding: 8px 12px; color: var(--mute); }
+
+/* Git & Deploy */
+.git { display: grid; grid-template-columns: 220px 1fr; height: 100%; min-height: 0; }
+.git-repos { display: flex; flex-direction: column; overflow-y: auto; border-right: 1px solid var(--line, rgba(255, 255, 255, 0.1)); }
+.git-repo { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 12px; text-align: left; font-size: 13px; border-left: 3px solid transparent; }
+.git-repo:hover { background: rgba(0, 229, 245, 0.08); }
+.git-repo.on { border-left-color: var(--y); background: rgba(252, 238, 10, 0.06); }
+.git-repo small { font-size: 13px; color: var(--mute); }
+.git-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.git-empty { display: grid; place-items: center; color: var(--mute); }
+.git-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line, rgba(255, 255, 255, 0.1)); }
+.git-tabs button { padding: 8px 12px; font-size: 13px; border-bottom: 2px solid transparent; }
+.git-tabs button[aria-selected='true'] { color: var(--y); border-bottom-color: var(--y); }
+.git-pane { flex: 1; min-height: 0; overflow: auto; }

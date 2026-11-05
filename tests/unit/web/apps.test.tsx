@@ -24,11 +24,17 @@ describe('apps registry', () => {
     expect(appById('busca')).toMatchObject({ stage: 'E3', singleton: true, icon: 'search' });
   });
 
+  it('registers Git & Deploy as a real E4 app', () => {
+    const a = appById('git')!;
+    expect(a).toMatchObject({ stage: 'E4', singleton: true });
+    expect(a.future).toBeFalsy();
+  });
+
   it('renders placeholders that announce their delivery', () => {
-    const files = appById('git')!;
+    const files = appById('missoes')!;
     const C = files.component;
     render(<C winId="w" />);
     expect(screen.getByText('Chega na E4')).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Git & Deploy' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Missões' })).toBeTruthy();
   });
 });
