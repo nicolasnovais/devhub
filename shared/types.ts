@@ -272,7 +272,8 @@ export type Deployment = {
   readyAt: number | null;
 };
 export type DeploymentsInfo = { deployments: Deployment[]; fetchedAt: number | null; error: string | null };
-export type TokenInfo = { configured: boolean; user: string | null; error: string | null };
+/** `invalid` is true only when Vercel refused the token (401 or 403). */
+export type TokenInfo = { configured: boolean; user: string | null; error: string | null; invalid: boolean };
 export type MigrationState = 'applied' | 'pending' | 'changed';
 export type MigrationRow = { file: string; path: string; state: MigrationState; outOfOrder: boolean; appliedAt: string | null };
 export type MigrationsInfo = { present: boolean; supabaseRef: string | null; rows: MigrationRow[] };

@@ -7,7 +7,7 @@ const ACTIVE = 10_000;
 const MAX = 600_000;
 const running = (d: Deployment) => d.state === 'QUEUED' || d.state === 'INITIALIZING' || d.state === 'BUILDING';
 
-export type Poller = { tick(): Promise<number>; info(path: string): DeploymentsInfo; start(): () => void; reset(): void };
+export type Poller = { tick(): Promise<number>; info(path: string): DeploymentsInfo; start(): () => void; reset(): void; forget(path: string): void };
 
 export function createPoller(d: {
   links(): DeployLink[];
@@ -25,8 +25,9 @@ export function createPoller(d: {
     const key = pathKey(link.projectPath);
     const first = !cache.get(key)?.fetchedAt;
     const before = JSON.stringify(cache.get(key)?.deployments ?? null);
+    const recovered = !!cache.get(key)?.error;
     cache.set(key, { deployments: list, fetchedAt: Date.now(), error: null });
-    if (JSON.stringify(list) !== before) d.emit(link.projectPath);
+    if (recovered || JSON.stringify(list) !== before) d.emit(link.projectPath);
     for (const x of list) {
       if (running(x) || finished.has(x.id)) continue;
       finished.add(x.id);
@@ -55,7 +56,9 @@ export function createPoller(d: {
         failed = true;
         const key = pathKey(link.projectPath);
         const old = cache.get(key) ?? { deployments: [], fetchedAt: null, error: null };
-        cache.set(key, { ...old, error: e instanceof Error ? e.message : String(e) });
+        const error = e instanceof Error ? e.message : String(e);
+        cache.set(key, { ...old, error });
+        if (error !== old.error) d.emit(link.projectPath);
       }
     }
     if (failed) {
@@ -70,6 +73,8 @@ export function createPoller(d: {
   return {
     tick,
     info: (path) => cache.get(pathKey(path)) ?? { deployments: [], fetchedAt: null, error: null },
+    /** The next read of this project counts as a first read, so an old history stays silent. */
+    forget: (path) => void cache.delete(pathKey(path)),
     reset() {
       authStopped = false;
       failures = 0;

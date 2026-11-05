@@ -59,6 +59,34 @@ describe('poller', () => {
     expect(p.info('C:\\p')).toMatchObject({ deployments: [{ id: 'a' }], error: 'down' });
   });
 
+  it('emits when a read starts failing, when the error changes and on recovery', async () => {
+    const { p, emit } = setup([[dep('a', 'READY')], new Error('down'), new Error('down'), new Error('still down'), [dep('a', 'READY')], [dep('a', 'READY')]]);
+    await p.tick();
+    expect(emit).toHaveBeenCalledTimes(1);
+    await p.tick();
+    expect(emit).toHaveBeenCalledTimes(2);
+    await p.tick();
+    expect(emit).toHaveBeenCalledTimes(2);
+    await p.tick();
+    expect(emit).toHaveBeenCalledTimes(3);
+    await p.tick();
+    expect(emit).toHaveBeenCalledTimes(4);
+    expect(p.info('C:\\p').error).toBeNull();
+    await p.tick();
+    expect(emit).toHaveBeenCalledTimes(4);
+  });
+
+  it('forgets a project, so the history of a new link stays silent', async () => {
+    const { p, notify } = setup([[dep('a', 'READY')], [dep('other', 'ERROR')], [dep('other', 'ERROR'), dep('b', 'READY')]]);
+    await p.tick();
+    p.forget('C:\\p');
+    expect(p.info('C:\\p')).toEqual({ deployments: [], fetchedAt: null, error: null });
+    await p.tick();
+    expect(notify).not.toHaveBeenCalled();
+    await p.tick();
+    expect(notify).toHaveBeenCalledTimes(1);
+  });
+
   it('stops on an invalid token with one warning, until reset', async () => {
     const { p, notify, deployments } = setup([new VercelError(403, 'no'), [dep('a', 'READY')]]);
     await p.tick();

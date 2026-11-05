@@ -16,7 +16,7 @@ export function TokenSettings() {
       setToken('');
     }, (e: Error) => setError(e.message));
   };
-  const remove = () => void api.deployClearToken().then(() => setInfo({ configured: false, user: null, error: null }), (e: Error) => setError(e.message));
+  const remove = () => void api.deployClearToken().then(() => setInfo({ configured: false, user: null, error: null, invalid: false }), (e: Error) => setError(e.message));
   return (
     <section>
       <h3>Deploy</h3>

@@ -74,7 +74,7 @@ describe('deploy routes', () => {
   it('never returns the token', async () => {
     expect((await put('/api/deploy/token', { token: 'SECRET-TOKEN' })).statusCode).toBe(200);
     const res = await get('/api/deploy/token');
-    expect(res.json()).toEqual({ configured: true, user: 'nico', error: null });
+    expect(res.json()).toEqual({ configured: true, user: 'nico', error: null, invalid: false });
     expect(res.body).not.toContain('SECRET');
     expect((await get('/api/settings')).body).not.toContain('SECRET');
   });
@@ -110,6 +110,54 @@ describe('deploy routes', () => {
     const log = await get(`/api/deploy/deployments/d1/log?path=${q(r.dir)}`);
     expect(log.statusCode).toBe(502);
     expect(log.json().error).toBe('vercel_error');
+  });
+
+  it('flags only a 401 or 403 as an invalid token', async () => {
+    await put('/api/deploy/token', { token: 'TOKEN-123' });
+    fakeClient.user.mockRejectedValueOnce(new VercelError(401, 'expired'));
+    expect((await get('/api/deploy/token')).json()).toEqual({ configured: true, user: null, error: 'expired', invalid: true });
+    fakeClient.user.mockRejectedValueOnce(new VercelError(403, 'forbidden'));
+    expect((await get('/api/deploy/token')).json().invalid).toBe(true);
+    fakeClient.user.mockRejectedValueOnce(new VercelError(500, 'down'));
+    expect((await get('/api/deploy/token')).json()).toEqual({ configured: true, user: null, error: 'down', invalid: false });
+    fakeClient.user.mockRejectedValueOnce(new Error('fetch failed'));
+    expect((await get('/api/deploy/token')).json().invalid).toBe(false);
+  });
+
+  describe('when DPAPI fails', () => {
+    beforeEach(async () => {
+      await put('/api/deploy/token', { token: 'TOKEN-123' });
+      vi.spyOn(services.deploy!.tokens, 'get').mockRejectedValue(new Error('DPAPI indisponível'));
+    });
+
+    it('returns the error from GET /token', async () => {
+      const res = await get('/api/deploy/token');
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toEqual({ configured: true, user: null, error: 'DPAPI indisponível', invalid: false });
+    });
+
+    it('answers 502 with the message in /projects and /log', async () => {
+      const projectsRes = await get(`/api/deploy/projects?path=${q(r.dir)}`);
+      expect(projectsRes.statusCode).toBe(502);
+      expect(projectsRes.json()).toEqual({ error: 'vercel_error', message: 'DPAPI indisponível' });
+      const log = await get(`/api/deploy/deployments/d1/log?path=${q(r.dir)}`);
+      expect(log.statusCode).toBe(502);
+      expect(log.json()).toEqual({ error: 'vercel_error', message: 'DPAPI indisponível' });
+    });
+  });
+
+  it('forgets the cached deployments only when the Vercel project changes', async () => {
+    const forget = vi.spyOn(services.deploy!.poller, 'forget');
+    const link = { path: r.dir, vercelProjectId: 'p', vercelProjectName: 'r', vercelTeamId: null, productionBranch: 'main', supabaseRef: null };
+    await put('/api/deploy/link', link);
+    forget.mockClear();
+    await put('/api/deploy/link', { ...link, supabaseRef: 'abcdefghijklmnopqrst' });
+    expect(forget).not.toHaveBeenCalled();
+    await put('/api/deploy/link', { ...link, vercelProjectId: 'p2' });
+    expect(forget).toHaveBeenCalledTimes(1);
+    await put('/api/deploy/link', { ...link, vercelProjectId: null, vercelProjectName: null, productionBranch: null, supabaseRef: 'abcdefghijklmnopqrst' });
+    expect(forget).toHaveBeenCalledTimes(2);
+    expect((await get(`/api/deploy/link?path=${q(r.dir)}`)).json()).toMatchObject({ vercelProjectId: null, supabaseRef: 'abcdefghijklmnopqrst' });
   });
 
   it('stores a link and validates the Supabase ref', async () => {

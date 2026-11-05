@@ -44,6 +44,32 @@ describe('vercel client', () => {
     expect(await c.projects()).toEqual([{ id: 'p1', name: 'a', teamId: null, repo: null, productionBranch: null }]);
   });
 
+  describe('project discovery across scopes', () => {
+    const scoped = (fail: (scope: string | null) => boolean, teams: () => Response = () => json({ teams: [{ id: 'team_1' }, { id: 'team_2' }] })) => {
+      const f = vi.fn(async (url: string | URL | Request) => {
+        const u = new URL(String(url));
+        if (u.pathname === '/v2/teams') return teams();
+        const id = u.searchParams.get('teamId');
+        return fail(id) ? json({ error: { message: `no ${id}` } }, 403) : json({ projects: [{ id: `p-${id}`, name: 'n' }] });
+      });
+      return createVercel({ token: 'T', fetch: f as unknown as typeof fetch });
+    };
+
+    it('keeps the projects of the scopes that answered', async () => {
+      const list = await scoped((id) => id === 'team_1').projects();
+      expect(list.map((p) => p.id)).toEqual(['p-null', 'p-team_2']);
+    });
+
+    it('fails only when every scope fails', async () => {
+      await expect(scoped(() => true).projects()).rejects.toBeInstanceOf(VercelError);
+    });
+
+    it('lists the account when the teams call fails', async () => {
+      const list = await scoped(() => false, () => json({ error: { message: 'x' } }, 403)).projects();
+      expect(list.map((p) => p.id)).toEqual(['p-null']);
+    });
+  });
+
   it('maps deployments', async () => {
     const { c, f } = client({ '/v6/deployments': { deployments: [{ uid: 'd', url: 'x.vercel.app', state: 'READY', target: 'production', created: 5, ready: 9, meta: { githubCommitRef: 'main', githubCommitSha: 'abc', githubCommitMessage: 'm' } }] } });
     expect(await c.deployments('p', 'team_1')).toEqual([{ id: 'd', url: 'https://x.vercel.app', state: 'READY', production: true, branch: 'main', sha: 'abc', message: 'm', createdAt: 5, readyAt: 9 }]);

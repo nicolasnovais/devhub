@@ -49,10 +49,13 @@ export function createVercel(o: { token: string; fetch?: typeof fetch }): Vercel
   return {
     user: async () => (await call<{ user: { username: string } }>('/v2/user')).user.username,
     async projects() {
-      const { teams } = await call<{ teams?: { id: string }[] }>('/v2/teams');
-      const all = await Promise.all([null, ...(teams ?? []).map((t) => t.id)].map(list));
+      // A scope the token cannot read must not hide the others, the teams list included.
+      const teams = await call<{ teams?: { id: string }[] }>('/v2/teams').then((r) => r.teams ?? [], () => []);
+      const scopes = await Promise.allSettled([null, ...teams.map((t) => t.id)].map(list));
+      const read = scopes.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+      if (!read.length) throw (scopes[0] as PromiseRejectedResult).reason;
       const seen = new Set<string>();
-      return all.flat().filter((p) => !seen.has(p.id) && seen.add(p.id));
+      return read.flat().filter((p) => !seen.has(p.id) && seen.add(p.id));
     },
     async deployments(projectId, teamId) {
       const { deployments } = await call<{ deployments: RawDeployment[] }>('/v6/deployments', { projectId, teamId, limit: '20' });

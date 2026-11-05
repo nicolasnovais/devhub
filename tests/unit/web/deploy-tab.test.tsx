@@ -79,12 +79,118 @@ describe('DeployTab', () => {
   });
 
   it('asks for a new token when the stored one fails', async () => {
-    api.deployToken.mockResolvedValue({ configured: true, user: null, error: 'Not authorized' });
+    api.deployToken.mockResolvedValue({ configured: true, user: null, error: 'Not authorized', invalid: true });
     api.deployLink.mockResolvedValue(linked);
     api.deployments.mockResolvedValue({ deployments: [], fetchedAt: null, error: null });
     api.migrations.mockResolvedValue({ present: false, supabaseRef: null, rows: [] });
     render(<DeployTab />);
     expect(await screen.findByText(/Token inválido/)).toBeTruthy();
+  });
+});
+
+describe('Vercel link', () => {
+  const projects = [{ id: 'prj', name: 'site', teamId: null, repo: 'o/r', productionBranch: 'main' }, { id: 'prj2', name: 'other', teamId: 't2', repo: 'o/x', productionBranch: 'prod' }];
+  const withRef = { ...linked, supabaseRef: 'abcdefghijklmnopqrst' };
+  beforeEach(() => {
+    api.deployToken.mockResolvedValue({ configured: true, user: 'n', error: null, invalid: false });
+    api.deployLink.mockResolvedValue(withRef);
+    api.deployments.mockResolvedValue({ deployments: [dep], fetchedAt: 5, error: null });
+    api.migrations.mockResolvedValue({ present: false, supabaseRef: null, rows: [] });
+    api.deployProjects.mockResolvedValue({ projects, suggested: 'prj' });
+    api.deploySetLink.mockResolvedValue(withRef);
+  });
+
+  it('changes the link through the selector', async () => {
+    render(<DeployTab />);
+    await screen.findByText('feat: x');
+    expect(api.deployProjects).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Trocar vínculo' }));
+    const select = await screen.findByLabelText('Projeto na Vercel');
+    expect(api.deployProjects).toHaveBeenCalledWith('C:\\p');
+    fireEvent.change(select, { target: { value: 'prj2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Vincular' }));
+    await waitFor(() => expect(api.deploySetLink).toHaveBeenCalledWith({ path: 'C:\\p', vercelProjectId: 'prj2', vercelProjectName: 'other', vercelTeamId: 't2', productionBranch: 'prod', supabaseRef: 'abcdefghijklmnopqrst' }));
+    await waitFor(() => expect(screen.queryByLabelText('Projeto na Vercel')).toBeNull());
+  });
+
+  it('can give up on changing the link', async () => {
+    render(<DeployTab />);
+    await screen.findByText('feat: x');
+    fireEvent.click(screen.getByRole('button', { name: 'Trocar vínculo' }));
+    await screen.findByLabelText('Projeto na Vercel');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByLabelText('Projeto na Vercel')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Trocar vínculo' })).toBeTruthy();
+  });
+
+  it('removes the Vercel fields and keeps the Supabase ref', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true);
+    render(<DeployTab />);
+    await screen.findByText('feat: x');
+    fireEvent.click(screen.getByRole('button', { name: 'Remover vínculo' }));
+    expect(api.deploySetLink).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Remover vínculo' }));
+    await waitFor(() => expect(api.deploySetLink).toHaveBeenCalledWith({ path: 'C:\\p', vercelProjectId: null, vercelProjectName: null, vercelTeamId: null, productionBranch: null, supabaseRef: 'abcdefghijklmnopqrst' }));
+    confirm.mockRestore();
+  });
+
+  it('offers removal, not a change, while the token is rejected', async () => {
+    api.deployToken.mockResolvedValue({ configured: true, user: null, error: 'Not authorized', invalid: true });
+    render(<DeployTab />);
+    expect(await screen.findByRole('button', { name: 'Remover vínculo' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Trocar vínculo' })).toBeNull();
+  });
+
+  it('shows why the projects failed instead of saying there are none', async () => {
+    api.deployLink.mockResolvedValue(noLink);
+    api.deployProjects.mockRejectedValue(new Error('rate limit'));
+    render(<DeployTab />);
+    expect(await screen.findByText(/rate limit/)).toBeTruthy();
+    expect(screen.queryByText('Nenhum projeto encontrado na Vercel.')).toBeNull();
+  });
+
+  it('says there are no projects only after a good read', async () => {
+    api.deployLink.mockResolvedValue(noLink);
+    api.deployProjects.mockResolvedValue({ projects: [], suggested: null });
+    render(<DeployTab />);
+    expect(await screen.findByText('Nenhum projeto encontrado na Vercel.')).toBeTruthy();
+  });
+});
+
+describe('token errors', () => {
+  beforeEach(() => {
+    api.deployLink.mockResolvedValue(noLink);
+    api.migrations.mockResolvedValue({ present: false, supabaseRef: null, rows: [] });
+  });
+
+  it('calls the token invalid only for a 401 or 403', async () => {
+    api.deployToken.mockResolvedValue({ configured: true, user: null, error: 'Forbidden', invalid: true });
+    render(<DeployTab />);
+    expect(await screen.findByText(/Token inválido: Forbidden/)).toBeTruthy();
+  });
+
+  it('reports any other failure as a connection problem', async () => {
+    api.deployToken.mockResolvedValue({ configured: true, user: null, error: 'fetch failed', invalid: false });
+    render(<DeployTab />);
+    expect(await screen.findByText('Não foi possível falar com a Vercel: fetch failed')).toBeTruthy();
+    expect(screen.queryByText(/Token inválido/)).toBeNull();
+  });
+});
+
+describe('updated', () => {
+  it('keeps the last read and stores a failed reload as an error', async () => {
+    api.deployments.mockRejectedValue(new Error('rede caiu'));
+    useDeploy.setState({ path: 'C:\\p', info: { deployments: [dep] as never, fetchedAt: 5, error: null } });
+    useDeploy.getState().updated('C:\\p');
+    await waitFor(() => expect(useDeploy.getState().info?.error).toBe('rede caiu'));
+    expect(useDeploy.getState().info).toMatchObject({ deployments: [{ id: 'd1' }], fetchedAt: 5 });
+  });
+
+  it('stores a failure without an earlier read', async () => {
+    api.deployments.mockRejectedValue(new Error('rede caiu'));
+    useDeploy.setState({ path: 'C:\\p', info: null });
+    useDeploy.getState().updated('C:\\p');
+    await waitFor(() => expect(useDeploy.getState().info).toEqual({ deployments: [], fetchedAt: null, error: 'rede caiu' }));
   });
 });
 

@@ -36,12 +36,18 @@ export function registerDeployRoutes(app: FastifyInstance, s: Services): void {
   });
 
   app.get('/api/deploy/token', async (): Promise<TokenInfo> => {
-    const token = await s.deploy!.tokens.get().catch(() => null);
-    if (!token) return { configured: s.deploy!.tokens.configured(), user: null, error: null };
+    let token: string | null;
     try {
-      return { configured: true, user: await s.deploy!.makeClient(token).user(), error: null };
+      token = await s.deploy!.tokens.get();
     } catch (e) {
-      return { configured: true, user: null, error: redact(e instanceof Error ? e.message : String(e), token) };
+      return { configured: s.deploy!.tokens.configured(), user: null, error: e instanceof Error ? e.message : String(e), invalid: false };
+    }
+    if (!token) return { configured: s.deploy!.tokens.configured(), user: null, error: null, invalid: false };
+    try {
+      return { configured: true, user: await s.deploy!.makeClient(token).user(), error: null, invalid: false };
+    } catch (e) {
+      const invalid = e instanceof VercelError && (e.status === 401 || e.status === 403);
+      return { configured: true, user: null, error: redact(e instanceof Error ? e.message : String(e), token), invalid };
     }
   });
 
@@ -55,7 +61,7 @@ export function registerDeployRoutes(app: FastifyInstance, s: Services): void {
     }
     await s.deploy!.tokens.set(req.body.token);
     s.deploy!.poller.reset();
-    return { configured: true, user, error: null } satisfies TokenInfo;
+    return { configured: true, user, error: null, invalid: false } satisfies TokenInfo;
   });
 
   app.delete('/api/deploy/token', async (_req, reply) => {
@@ -64,10 +70,10 @@ export function registerDeployRoutes(app: FastifyInstance, s: Services): void {
   });
 
   app.get<{ Querystring: { path?: string } }>('/api/deploy/projects', async (req, reply) => {
-    const client = await clientOr();
-    if (!client) return reply.code(409).send({ error: 'no_token', message: 'Configure o token da Vercel.' });
     let projects: VercelProject[];
     try {
+      const client = await clientOr();
+      if (!client) return reply.code(409).send({ error: 'no_token', message: 'Configure o token da Vercel.' });
       projects = await client.projects();
     } catch (e) {
       return vercelFailed(reply, e);
@@ -92,7 +98,9 @@ export function registerDeployRoutes(app: FastifyInstance, s: Services): void {
     const p = project(req.body.path);
     if (!p) return reply.code(404).send({ error: 'not_found' });
     const { path: _path, ...rest } = req.body;
+    const before = repo.getDeployLink(db, p.path)?.vercelProjectId ?? null;
     repo.upsertDeployLink(db, { projectPath: p.path, ...rest });
+    if (before !== rest.vercelProjectId) s.deploy!.poller.forget(p.path);
     void s.deploy!.poller.tick().catch(() => undefined);
     return repo.getDeployLink(db, p.path);
   });
@@ -106,9 +114,9 @@ export function registerDeployRoutes(app: FastifyInstance, s: Services): void {
   app.get<{ Params: { id: string }; Querystring: { path: string } }>('/api/deploy/deployments/:id/log', async (req, reply) => {
     const p = project(req.query.path);
     if (!p) return reply.code(404).send({ error: 'not_found' });
-    const client = await clientOr();
-    if (!client) return reply.code(409).send({ error: 'no_token', message: 'Configure o token da Vercel.' });
     try {
+      const client = await clientOr();
+      if (!client) return reply.code(409).send({ error: 'no_token', message: 'Configure o token da Vercel.' });
       return { log: await client.log(req.params.id, repo.getDeployLink(db, p.path)?.vercelTeamId ?? null) };
     } catch (e) {
       return vercelFailed(reply, e);
