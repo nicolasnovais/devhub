@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, type Page } from '@playwright/test';
@@ -55,3 +56,29 @@ export async function setupFiles(page: Page): Promise<string> {
 }
 
 export const visibleTerm =(page: Page) => page.locator('[data-testid="termview"]:visible .xterm-rows');
+
+/** A throwaway repository under the E2E project root, tracking a local bare remote. */
+export async function setupGitRepo(page: Page, name: string, o: { vercel?: boolean } = {}): Promise<{ dir: string; remote: string; sh(...a: string[]): string }> {
+  const root = resolve('test-results/e2e-projects');
+  const dir = resolve(root, name);
+  const remote = resolve('test-results/e2e-remotes', `${name}.git`);
+  rmSync(dir, { recursive: true, force: true });
+  rmSync(remote, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  mkdirSync(remote, { recursive: true });
+  const run = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, encoding: 'utf8' });
+  run(remote, 'init', '-q', '--bare', '-b', 'main');
+  run(dir, 'init', '-q', '-b', 'main');
+  run(dir, 'config', 'user.email', 'e@e.e');
+  run(dir, 'config', 'user.name', 'E');
+  writeFileSync(resolve(dir, 'a.txt'), Array.from({ length: 30 }, (_, i) => `line ${i}`).join('\n') + '\n');
+  if (o.vercel) writeFileSync(resolve(dir, 'vercel.json'), '{}');
+  run(dir, 'add', '-A');
+  run(dir, 'commit', '-qm', 'first');
+  run(dir, 'remote', 'add', 'origin', remote);
+  run(dir, 'push', '-q', '-u', 'origin', 'main');
+  await page.request.put('/api/settings', { data: { projectRoots: [root], keepAwake: 'off' } });
+  await page.request.post('/api/projects/rescan');
+  await expect.poll(async () => (await (await page.request.get('/api/projects')).json()).projects.map((p: { name: string }) => p.name)).toContain(name);
+  return { dir, remote, sh: (...a) => run(dir, ...a) };
+}

@@ -67,6 +67,14 @@ Para entrar no modo dev, abra `http://localhost:5173/auth?t=<token>` com o token
 - **Busca:** app Busca (regex, maiúsculas, palavra inteira, incluir e excluir por glob), `Ctrl+K` (nome de arquivo; vazio mostra os recentes) e o campo de filtro do Arquivos. Tudo respeita o `.gitignore`.
 - Se a busca disser "ripgrep indisponível", rode `npm rebuild @vscode/ripgrep`.
 
+## Git & Deploy (E4a)
+
+- **Git:** app para ver alterações, fazer stage por arquivo ou por trecho, commit, fetch, pull, push, branches e histórico. Abre pelo dock, pelo painel do projeto ou por `Ctrl+K` ("Git: <projeto>"). Nunca usa `--force`, `--no-verify` nem `--amend`.
+- **Regra do push em produção:** se o push publica a branch de produção de um projeto com Vercel, o diálogo mostra a faixa vermelha e só libera o Enviar depois de digitar o nome do projeto. A API também recusa (428) sem essa confirmação.
+- **Token da Vercel:** colado em Configurações, seção Deploy. Fica só no servidor (`data/vercel-token.bin`, cifrado), nunca volta ao navegador, a logs ou ao `settings`.
+- **Supabase:** o DEVHUB só lista as migrations e guarda quais você marcou como aplicadas. Ele nunca executa SQL: copie o SQL e rode no SQL Editor.
+- Checklist manual: `docs/e4a-git-deploy.md`.
+
 ## Dados
 
 Tudo fica em `data/` (fora do git): `devhub.db` (SQLite), `config.json` (token) e `logs/`.
