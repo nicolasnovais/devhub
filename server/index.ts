@@ -9,6 +9,7 @@ import { listFiles, rgBinary } from './files/rg.ts';
 import { computeRoots } from './files/roots.ts';
 import { createFilesService, type FilesService } from './files/service.ts';
 import { createTrash } from './files/trash.ts';
+import { createGitService } from './git/service.ts';
 import { createKeepAwake, type KeepAwake } from './keepawake.ts';
 import { createOpener } from './projects/external.ts';
 import { createGitMarks, createGitReader } from './projects/git.ts';
@@ -63,9 +64,10 @@ let services: Services | undefined;
 if (db) {
   const store = db;
   const settings = () => repo.getSettings(store);
+  const gitReader = createGitReader();
   registry = createProjectRegistry({
     bus,
-    git: createGitReader(),
+    git: gitReader,
     getRoots: () => effectiveRoots(settings()),
     getPrefs: () => repo.listProjectPrefs(store),
     getLinks: () => repo.listProjectWorkspaces(store),
@@ -106,6 +108,14 @@ if (db) {
   if (manager) stops.push(createProcsCollector({ ps, pty: manager, bus }).start());
 
   const reg = registry;
+  const gitSvc = createGitService({
+    bus,
+    link: (p) => repo.getDeployLink(store, p),
+    onChanged: (p) => {
+      gitReader.invalidate(p);
+      reg.refresh().catch((err) => console.error('DEVHUB: falha ao reler os projetos', err));
+    },
+  });
   let lastRoots = JSON.stringify(effectiveRoots(settings()));
   let lastFileRoots = JSON.stringify(settings().fileRoots);
   services = {
@@ -128,6 +138,7 @@ if (db) {
     pty: { manager, error: ptyError, shells: detectShells() },
     history,
     files: { service: filesSvc, trash: createTrash(), marks: createGitMarks(), rg: rg.path, rgError: rg.error },
+    git: gitSvc,
   };
 }
 

@@ -1,6 +1,7 @@
 import type { Settings } from '../shared/types.ts';
 import type { FilesService } from './files/service.ts';
 import type { Trash } from './files/trash.ts';
+import type { GitService } from './git/service.ts';
 import type { GitMarksReader } from './projects/git.ts';
 import type { ProjectRegistry } from './projects/registry.ts';
 import type { PtyManager } from './pty/sessions.ts';
@@ -35,4 +36,5 @@ export type Services = {
   pty?: PtyServices;
   history?: History;
   files?: FilesServices;
+  git?: GitService;
 };

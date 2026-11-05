@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { Settings, SystemInfo, WindowRow } from '../shared/types.ts';
 import { registerFileRoutes } from './files/routes.ts';
+import { registerGitRoutes } from './git/routes.ts';
 import { registerProjectRoutes } from './projects/routes.ts';
 import { registerPtyRoutes } from './pty/routes.ts';
 import * as repo from './repo.ts';
@@ -128,5 +129,6 @@ export function registerRoutes(app: FastifyInstance): void {
     registerTelemetryRoutes(app, services);
     registerFileRoutes(app, services);
     if (services.pty) registerPtyRoutes(app, services);
+    if (services.git) registerGitRoutes(app, services);
   }
 }
