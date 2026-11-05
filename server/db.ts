@@ -100,6 +100,24 @@ const MIGRATIONS: string[] = [
      hash TEXT NOT NULL,
      PRIMARY KEY (project_key, hash)
    );`,
+  `CREATE TABLE xp_events (
+     id INTEGER PRIMARY KEY AUTOINCREMENT,
+     source_key TEXT NOT NULL UNIQUE,
+     kind TEXT NOT NULL CHECK (kind IN ('commit', 'mission', 'deploy')),
+     tag TEXT,
+     label TEXT NOT NULL,
+     project_key TEXT,
+     project_path TEXT,
+     occurred_at INTEGER NOT NULL,
+     day TEXT NOT NULL,
+     counted INTEGER NOT NULL,
+     amount INTEGER NOT NULL
+   );
+   CREATE INDEX xp_events_day ON xp_events (day);
+   CREATE INDEX xp_events_kind_day ON xp_events (kind, day);
+   CREATE TABLE achievements_unlocked (id TEXT PRIMARY KEY, unlocked_at INTEGER NOT NULL);
+   CREATE TABLE gamification_state (id INTEGER PRIMARY KEY CHECK (id = 1), started_at INTEGER, last_scan_at INTEGER);
+   INSERT INTO gamification_state (id) VALUES (1);`,
 ];
 
 export function openDb(file: string): Db {

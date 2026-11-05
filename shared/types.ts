@@ -173,7 +173,8 @@ export type WsEvent =
   | { type: 'file:created'; data: { path: string; kind: 'file' | 'dir'; projectPath: string | null } }
   | { type: 'git:progress'; data: { path: string; op: 'push' | 'pull' | 'fetch'; line: string } }
   | { type: 'deploy:updated'; data: { path: string } }
-  | { type: 'missions:updated'; data: Record<string, never> };
+  | { type: 'missions:updated'; data: Record<string, never> }
+  | { type: 'gamification:updated'; data: Record<string, never> };
 
 export type Quality = 'auto' | 'full' | 'eco' | 'off';
 export type Settings = {
@@ -191,6 +192,7 @@ export type Settings = {
   editorFontSize: number;
   editorWrap: boolean;
   editorTabSize: 2 | 4 | 8;
+  gamificationEmails: string[];
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -208,6 +210,7 @@ export const DEFAULT_SETTINGS: Settings = {
   editorFontSize: 14,
   editorWrap: false,
   editorTabSize: 2,
+  gamificationEmails: [],
 };
 
 export type Health = { ok: boolean; db: boolean; version: string; uptime: number; dbError?: string; dbPath?: string };
@@ -306,3 +309,13 @@ export type MissionCreate = Partial<MissionFields> & { title: string; column?: M
 export type MissionPatch = Partial<MissionFields>;
 export type TodoItem = { hash: string; file: string; line: number; col: number; text: string };
 export type TodoList = { todos: TodoItem[]; truncated: boolean };
+
+export type XpEvent = { id: number; kind: 'commit' | 'mission' | 'deploy'; tag: string | null; label: string; projectPath: string | null; occurredAt: number; amount: number };
+export type HeatmapDay = { day: string; commit: number; mission: number; deploy: number; total: number };
+export type AchievementView = { id: string; name: string; description: string; progress: number; target: number; unlockedAt: number | null };
+export type GamificationProfile = {
+  xp: number; level: number; rank: string; levelStartXp: number; nextLevelXp: number;
+  streak: number; bestStreak: number; heatmap: HeatmapDay[]; recent: XpEvent[]; achievements: AchievementView[];
+  startedAt: number | null; lastScanAt: number | null; emailsConfigured: number;
+  scanErrors: { project: string; message: string }[];
+};

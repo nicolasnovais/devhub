@@ -30,6 +30,7 @@ const settingsSchema = {
     editorFontSize: { type: 'integer', minimum: 13, maximum: 20 },
     editorWrap: { type: 'boolean' },
     editorTabSize: { enum: [2, 4, 8] },
+    gamificationEmails: { type: 'array', maxItems: 10, items: { type: 'string', minLength: 3, maxLength: 254 } },
   },
 } as const;
 

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { DEFAULT_SETTINGS, type DeployLink, type DraftMeta, type Disk, type FileDraft, type Mission, type MissionColumn, type MissionCreate, type MissionDifficulty, type MissionPatch, type MissionPriority, type MissionSubtask, type Notification, type NotificationKind, type RecentFile, type Sample, type Settings, type WindowRow, type Workspace } from '../shared/types.ts';
+import { DEFAULT_SETTINGS, type DeployLink, type DraftMeta, type Disk, type FileDraft, type Mission, type MissionColumn, type MissionCreate, type MissionDifficulty, type MissionPatch, type MissionPriority, type MissionSubtask, type Notification, type NotificationKind, type RecentFile, type Sample, type Settings, type WindowRow, type Workspace, type XpEvent } from '../shared/types.ts';
+import type { XpKind } from '../shared/gamification.ts';
 import type { Db } from './db.ts';
 import { sep } from 'node:path';
 import { pathKey } from './paths.ts';
@@ -352,3 +353,39 @@ export function handledTodos(db: Db, path: string): Set<string> {
   return new Set(rows.map((r) => r.hash));
 }
 
+export type NewXpEvent = { sourceKey: string; kind: XpKind; tag: string | null; label: string; projectPath: string | null; occurredAt: number; day: string; counted: boolean; amount: number };
+type XpRow = { id: number; kind: XpKind; tag: string | null; label: string; project_path: string | null; occurred_at: number; amount: number };
+
+export const hasXpEvent = (db: Db, key: string): boolean => !!db.prepare('SELECT 1 FROM xp_events WHERE source_key = ?').get(key);
+export function insertXpEvent(db: Db, e: NewXpEvent): boolean {
+  const r = db.prepare('INSERT OR IGNORE INTO xp_events (source_key, kind, tag, label, project_key, project_path, occurred_at, day, counted, amount) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(e.sourceKey, e.kind, e.tag, e.label.slice(0, 200), e.projectPath ? pathKey(e.projectPath) : null, e.projectPath, e.occurredAt, e.day, e.counted ? 1 : 0, e.amount);
+  return Number(r.changes) > 0;
+}
+export const xpAwardedOn = (db: Db, kind: XpKind, day: string): number =>
+  (db.prepare('SELECT COALESCE(SUM(amount), 0) AS n FROM xp_events WHERE kind = ? AND day = ?').get(kind, day) as { n: number }).n;
+export const xpTotal = (db: Db): number => (db.prepare('SELECT COALESCE(SUM(amount), 0) AS n FROM xp_events').get() as { n: number }).n;
+export const xpHeatmap = (db: Db, from: string) => db.prepare('SELECT day, kind, COUNT(*) AS n FROM xp_events WHERE day >= ? GROUP BY day, kind').all(from) as { day: string; kind: XpKind; n: number }[];
+export const xpRecent = (db: Db, limit: number): XpEvent[] =>
+  (db.prepare('SELECT id, kind, tag, label, project_path, occurred_at, amount FROM xp_events WHERE counted = 1 ORDER BY occurred_at DESC, id DESC LIMIT ?').all(limit) as XpRow[])
+    .map((r) => ({ id: r.id, kind: r.kind, tag: r.tag, label: r.label, projectPath: r.project_path, occurredAt: r.occurred_at, amount: r.amount }));
+export const xpCountedDays = (db: Db): string[] => (db.prepare('SELECT DISTINCT day FROM xp_events WHERE counted = 1').all() as { day: string }[]).map((r) => r.day);
+export const xpCommitTimes = (db: Db): number[] => (db.prepare("SELECT occurred_at FROM xp_events WHERE counted = 1 AND kind = 'commit'").all() as { occurred_at: number }[]).map((r) => r.occurred_at);
+export function xpCounts(db: Db) {
+  const n = (sql: string) => (db.prepare(sql).get() as { n: number }).n;
+  return {
+    commits: n("SELECT COUNT(*) AS n FROM xp_events WHERE counted = 1 AND kind = 'commit'"),
+    missions: n("SELECT COUNT(*) AS n FROM xp_events WHERE counted = 1 AND kind = 'mission'"),
+    bossMissions: n("SELECT COUNT(*) AS n FROM xp_events WHERE counted = 1 AND kind = 'mission' AND tag = 'boss'"),
+    deploys: n("SELECT COUNT(*) AS n FROM xp_events WHERE counted = 1 AND kind = 'deploy'"),
+    commitProjects: n("SELECT COUNT(DISTINCT project_key) AS n FROM xp_events WHERE counted = 1 AND kind = 'commit'"),
+  };
+}
+export const listAchievements = (db: Db) => db.prepare('SELECT id, unlocked_at FROM achievements_unlocked').all() as { id: string; unlocked_at: number }[];
+export const unlockAchievement = (db: Db, id: string, now: number): boolean => Number(db.prepare('INSERT OR IGNORE INTO achievements_unlocked (id, unlocked_at) VALUES (?, ?)').run(id, now).changes) > 0;
+export const gamificationState = (db: Db) => {
+  const r = db.prepare('SELECT started_at, last_scan_at FROM gamification_state WHERE id = 1').get() as { started_at: number | null; last_scan_at: number | null };
+  return { startedAt: r.started_at, lastScanAt: r.last_scan_at };
+};
+export const startGamification = (db: Db, now: number): void => void db.prepare('UPDATE gamification_state SET started_at = COALESCE(started_at, ?) WHERE id = 1').run(now);
+export const setLastScan = (db: Db, now: number): void => void db.prepare('UPDATE gamification_state SET last_scan_at = ? WHERE id = 1').run(now);
