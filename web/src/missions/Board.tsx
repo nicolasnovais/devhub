@@ -13,6 +13,7 @@ function Card({ m }: { m: Mission }) {
   const name = projectLabel(m, projects);
   const late = isOverdue(m, todayLocal());
   const done = m.subtasks.filter((s) => s.done).length;
+  const off = !!m.projectPath && !projectOf(m, projects);
   return (
     <article
       data-testid="mission-card"
@@ -32,7 +33,7 @@ function Card({ m }: { m: Mission }) {
         <strong>{m.title}</strong>
       </button>
       <div className="mission-tags">
-        {name && <span className={`tag ${m.projectPath && !projectOf(m, projects) ? 'off' : 'c'}`}>{name}</span>}
+        {name && <span className={`tag ${off ? 'off' : 'c'}`}>{off ? `${name} · projeto indisponível` : name}</span>}
         <span className="tag">{label(PRIORITIES, m.priority)}</span>
         <span className="tag">{label(DIFFICULTIES, m.difficulty)}</span>
         {m.dueDate && <span className={`tag ${late ? 'late' : ''}`}>{m.dueDate}</span>}

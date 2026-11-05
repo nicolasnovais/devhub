@@ -119,6 +119,15 @@ describe('board', () => {
     await waitFor(() => expect(api.moveMission).toHaveBeenCalledWith(1, 'doing', 2));
   });
 
+  it('warns on the card when the project is unavailable', async () => {
+    api.missions.mockImplementation(async (archived: boolean) => (archived ? [] : [mk(1, 'Um', { projectPath: 'C:/x/sumiu' }), mk(2, 'Dois', { projectPath: 'C:/ok' })]));
+    useProjects.setState({ projects: [{ path: 'C:/ok', name: 'ok', hidden: false, missing: false }] as never });
+    render(<MissionsApp winId="w" />);
+    expect(await screen.findByText('sumiu · projeto indisponível')).toBeTruthy();
+    expect(screen.getByText('ok')).toBeTruthy();
+    expect(screen.getAllByText(/indisponível/)).toHaveLength(1);
+  });
+
   it('shows the error of a failed load', async () => {
     api.missions.mockRejectedValue(new Error('sem banco'));
     render(<MissionsApp winId="w" />);

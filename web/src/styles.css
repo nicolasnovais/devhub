@@ -507,7 +507,7 @@ h1, h2, h3 { font-family: var(--head); font-weight: 600; }
 .mission-open strong { font-weight: 500; overflow-wrap: anywhere; }
 .mission-tags { display: flex; flex-wrap: wrap; gap: 4px; }
 .mission-tags .late { color: var(--red); border-color: var(--red); }
-.mission-tags .off { color: var(--mute); }
+.mission-tags .off { color: var(--mute); font-size: 13px; overflow-wrap: anywhere; }
 
 .mission-detail { position: absolute; top: 0; right: 0; bottom: 0; width: min(380px, 100%); display: flex; flex-direction: column; gap: 10px; padding: 12px; overflow-y: auto; background: var(--bg); border-left: 1px solid var(--line); font-size: 13px; z-index: 2; }
 .mission-detail header { display: flex; align-items: center; gap: 8px; }
