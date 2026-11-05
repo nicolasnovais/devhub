@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { DEFAULT_SETTINGS, type DeployLink, type DraftMeta, type Disk, type FileDraft, type Notification, type NotificationKind, type RecentFile, type Sample, type Settings, type WindowRow, type Workspace } from '../shared/types.ts';
+import { DEFAULT_SETTINGS, type DeployLink, type DraftMeta, type Disk, type FileDraft, type Mission, type MissionColumn, type MissionCreate, type MissionDifficulty, type MissionPatch, type MissionPriority, type MissionSubtask, type Notification, type NotificationKind, type RecentFile, type Sample, type Settings, type WindowRow, type Workspace } from '../shared/types.ts';
 import type { Db } from './db.ts';
 import { sep } from 'node:path';
 import { pathKey } from './paths.ts';
@@ -242,3 +242,113 @@ export function setMigrationMark(db: Db, path: string, file: string, sha256: str
 export function deleteMigrationMark(db: Db, path: string, file: string): void {
   db.prepare('DELETE FROM migration_marks WHERE project_key = ? AND file_name = ?').run(pathKey(path), file);
 }
+
+type MissionRow = { id: number; title: string; description: string; column_id: MissionColumn; position: number; priority: MissionPriority; difficulty: MissionDifficulty; due_date: string | null; project_path: string | null; doc_path: string | null; source_hash: string | null; created_at: number; updated_at: number; done_at: number | null; archived_at: number | null };
+type SubtaskRow = { id: number; mission_id: number; text: string; done: number };
+
+const toMission = (r: MissionRow, subtasks: MissionSubtask[]): Mission => ({
+  id: r.id, title: r.title, description: r.description, column: r.column_id, position: r.position, priority: r.priority, difficulty: r.difficulty,
+  dueDate: r.due_date, projectPath: r.project_path, docPath: r.doc_path, sourceHash: r.source_hash,
+  createdAt: r.created_at, updatedAt: r.updated_at, doneAt: r.done_at, archivedAt: r.archived_at, subtasks,
+});
+const toSubtask = (r: SubtaskRow): MissionSubtask => ({ id: r.id, text: r.text, done: !!r.done });
+
+function inTx<T>(db: Db, fn: () => T): T {
+  db.exec('BEGIN');
+  try {
+    const out = fn();
+    db.exec('COMMIT');
+    return out;
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}
+
+const nextPosition = (db: Db, column: MissionColumn): number =>
+  (db.prepare('SELECT COALESCE(MAX(position), -1) + 1 AS n FROM missions WHERE column_id = ? AND archived_at IS NULL').get(column) as { n: number }).n;
+
+export function listMissions(db: Db, archived: boolean): Mission[] {
+  const rows = db.prepare(`SELECT * FROM missions WHERE archived_at IS ${archived ? 'NOT ' : ''}NULL ORDER BY column_id, position, id`).all() as MissionRow[];
+  const subs = db.prepare('SELECT * FROM mission_subtasks ORDER BY position, id').all() as SubtaskRow[];
+  const byMission = new Map<number, MissionSubtask[]>();
+  for (const s of subs) byMission.set(s.mission_id, [...(byMission.get(s.mission_id) ?? []), toSubtask(s)]);
+  return rows.map((r) => toMission(r, byMission.get(r.id) ?? []));
+}
+
+export function getMission(db: Db, id: number): Mission | null {
+  const r = db.prepare('SELECT * FROM missions WHERE id = ?').get(id) as MissionRow | undefined;
+  if (!r) return null;
+  const subs = db.prepare('SELECT * FROM mission_subtasks WHERE mission_id = ? ORDER BY position, id').all(id) as SubtaskRow[];
+  return toMission(r, subs.map(toSubtask));
+}
+
+export function createMission(db: Db, m: MissionCreate, now = Date.now()): Mission {
+  const column = m.column ?? 'backlog';
+  const path = m.projectPath ?? null;
+  const { lastInsertRowid } = db.prepare(`INSERT INTO missions (title, description, column_id, position, priority, difficulty, due_date, project_key, project_path, doc_path, source_hash, created_at, updated_at, done_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(m.title, m.description ?? '', column, nextPosition(db, column), m.priority ?? 'medium', m.difficulty ?? 'medium', m.dueDate ?? null, path ? pathKey(path) : null, path, m.docPath ?? null, m.sourceHash ?? null, now, now, column === 'done' ? now : null);
+  return getMission(db, Number(lastInsertRowid))!;
+}
+
+export function updateMission(db: Db, id: number, p: MissionPatch, now = Date.now()): Mission | null {
+  const cur = getMission(db, id);
+  if (!cur) return null;
+  const n = { ...cur, ...p };
+  db.prepare('UPDATE missions SET title = ?, description = ?, priority = ?, difficulty = ?, due_date = ?, project_key = ?, project_path = ?, doc_path = ?, updated_at = ? WHERE id = ?')
+    .run(n.title, n.description, n.priority, n.difficulty, n.dueDate, n.projectPath ? pathKey(n.projectPath) : null, n.projectPath, n.docPath, now, id);
+  return getMission(db, id);
+}
+
+export function moveMission(db: Db, id: number, column: MissionColumn, beforeId: number | null, now = Date.now()): 'ok' | 'not_found' | 'archived' {
+  const cur = getMission(db, id);
+  if (!cur) return 'not_found';
+  if (cur.archivedAt !== null) return 'archived';
+  inTx(db, () => {
+    const ids = (db.prepare('SELECT id FROM missions WHERE column_id = ? AND archived_at IS NULL AND id <> ? ORDER BY position, id').all(column, id) as { id: number }[]).map((r) => r.id);
+    const at = beforeId === null ? -1 : ids.indexOf(beforeId);
+    ids.splice(at < 0 ? ids.length : at, 0, id);
+    const place = db.prepare('UPDATE missions SET position = ? WHERE id = ?');
+    ids.forEach((m, i) => place.run(i, m));
+    const doneAt = column !== 'done' ? null : cur.column === 'done' ? cur.doneAt : now;
+    db.prepare('UPDATE missions SET column_id = ?, done_at = ?, updated_at = ? WHERE id = ?').run(column, doneAt, now, id);
+  });
+  return 'ok';
+}
+
+export function archiveMission(db: Db, id: number, archived: boolean, now = Date.now()): Mission | null {
+  const cur = getMission(db, id);
+  if (!cur) return null;
+  if (archived) db.prepare('UPDATE missions SET archived_at = ?, updated_at = ? WHERE id = ?').run(now, now, id);
+  else db.prepare('UPDATE missions SET archived_at = NULL, position = ?, updated_at = ? WHERE id = ?').run(nextPosition(db, cur.column), now, id);
+  return getMission(db, id);
+}
+
+export function deleteMission(db: Db, id: number): void {
+  db.prepare('DELETE FROM missions WHERE id = ?').run(id);
+}
+
+export function setSubtasks(db: Db, id: number, list: { text: string; done: boolean }[], now = Date.now()): Mission | null {
+  if (!getMission(db, id)) return null;
+  inTx(db, () => {
+    db.prepare('DELETE FROM mission_subtasks WHERE mission_id = ?').run(id);
+    const add = db.prepare('INSERT INTO mission_subtasks (mission_id, text, done, position) VALUES (?, ?, ?, ?)');
+    list.forEach((s, i) => add.run(id, s.text, s.done ? 1 : 0, i));
+    db.prepare('UPDATE missions SET updated_at = ? WHERE id = ?').run(now, id);
+  });
+  return getMission(db, id);
+}
+
+export function dismissTodo(db: Db, path: string, hash: string): void {
+  db.prepare('INSERT OR IGNORE INTO todo_dismissed VALUES (?, ?)').run(pathKey(path), hash);
+}
+
+/** Hashes the TODO list must omit: dismissed ones and those already turned into a mission, archived or not. */
+export function handledTodos(db: Db, path: string): Set<string> {
+  const key = pathKey(path);
+  const rows = db.prepare(`SELECT hash FROM todo_dismissed WHERE project_key = ?
+    UNION SELECT source_hash FROM missions WHERE project_key = ? AND source_hash IS NOT NULL`).all(key, key) as { hash: string }[];
+  return new Set(rows.map((r) => r.hash));
+}
+

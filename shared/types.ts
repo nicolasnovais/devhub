@@ -172,7 +172,8 @@ export type WsEvent =
   | { type: 'file:saved'; data: { path: string; projectPath: string | null } }
   | { type: 'file:created'; data: { path: string; kind: 'file' | 'dir'; projectPath: string | null } }
   | { type: 'git:progress'; data: { path: string; op: 'push' | 'pull' | 'fetch'; line: string } }
-  | { type: 'deploy:updated'; data: { path: string } };
+  | { type: 'deploy:updated'; data: { path: string } }
+  | { type: 'missions:updated'; data: Record<string, never> };
 
 export type Quality = 'auto' | 'full' | 'eco' | 'off';
 export type Settings = {
@@ -277,3 +278,31 @@ export type TokenInfo = { configured: boolean; user: string | null; error: strin
 export type MigrationState = 'applied' | 'pending' | 'changed';
 export type MigrationRow = { file: string; path: string; state: MigrationState; outOfOrder: boolean; appliedAt: string | null };
 export type MigrationsInfo = { present: boolean; supabaseRef: string | null; rows: MigrationRow[] };
+
+export type MissionColumn = 'backlog' | 'todo' | 'doing' | 'done';
+export type MissionPriority = 'low' | 'medium' | 'high' | 'critical';
+export type MissionDifficulty = 'easy' | 'medium' | 'hard' | 'boss';
+export type MissionSubtask = { id: number; text: string; done: boolean };
+export type Mission = {
+  id: number;
+  title: string;
+  description: string;
+  column: MissionColumn;
+  position: number;
+  priority: MissionPriority;
+  difficulty: MissionDifficulty;
+  dueDate: string | null;
+  projectPath: string | null;
+  docPath: string | null;
+  sourceHash: string | null;
+  createdAt: number;
+  updatedAt: number;
+  doneAt: number | null;
+  archivedAt: number | null;
+  subtasks: MissionSubtask[];
+};
+export type MissionFields = { title: string; description: string; priority: MissionPriority; difficulty: MissionDifficulty; dueDate: string | null; projectPath: string | null; docPath: string | null };
+export type MissionCreate = Partial<MissionFields> & { title: string; column?: MissionColumn; sourceHash?: string };
+export type MissionPatch = Partial<MissionFields>;
+export type TodoItem = { hash: string; file: string; line: number; col: number; text: string };
+export type TodoList = { todos: TodoItem[]; truncated: boolean };

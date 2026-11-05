@@ -69,6 +69,37 @@ const MIGRATIONS: string[] = [
      applied_at TEXT NOT NULL,
      PRIMARY KEY (project_key, file_name)
    );`,
+  `CREATE TABLE missions (
+     id INTEGER PRIMARY KEY AUTOINCREMENT,
+     title TEXT NOT NULL,
+     description TEXT NOT NULL DEFAULT '',
+     column_id TEXT NOT NULL,
+     position INTEGER NOT NULL,
+     priority TEXT NOT NULL DEFAULT 'medium',
+     difficulty TEXT NOT NULL DEFAULT 'medium',
+     due_date TEXT,
+     project_key TEXT,
+     project_path TEXT,
+     doc_path TEXT,
+     source_hash TEXT,
+     created_at INTEGER NOT NULL,
+     updated_at INTEGER NOT NULL,
+     done_at INTEGER,
+     archived_at INTEGER
+   );
+   CREATE INDEX missions_board ON missions (archived_at, column_id, position);
+   CREATE TABLE mission_subtasks (
+     id INTEGER PRIMARY KEY AUTOINCREMENT,
+     mission_id INTEGER NOT NULL REFERENCES missions (id) ON DELETE CASCADE,
+     text TEXT NOT NULL,
+     done INTEGER NOT NULL DEFAULT 0,
+     position INTEGER NOT NULL
+   );
+   CREATE TABLE todo_dismissed (
+     project_key TEXT NOT NULL,
+     hash TEXT NOT NULL,
+     PRIMARY KEY (project_key, hash)
+   );`,
 ];
 
 export function openDb(file: string): Db {
