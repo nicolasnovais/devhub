@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { TodoItem, TodoList } from '../../../shared/types.ts';
 import { openFile } from '../files/open.ts';
 import { api } from '../lib/api.ts';
@@ -11,18 +11,28 @@ export function Todos() {
   const project = useMissions((s) => s.project);
   const [list, setList] = useState<TodoList | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const scan = useRef(0);
+  /** Only the latest scan may touch the panel: a slow one can answer after the filter changed. */
   const load = useCallback(async () => {
+    const mine = ++scan.current;
     if (!project) return;
     try {
-      setList(await api.missionTodos(project));
+      const found = await api.missionTodos(project);
+      if (mine !== scan.current) return;
+      setList(found);
       setError(null);
     } catch (e) {
-      setError(message(e));
+      if (mine === scan.current) setError(message(e));
     }
   }, [project]);
-  useEffect(() => { setList(null); void load(); }, [load]);
+  useEffect(() => {
+    setList(null);
+    setError(null);
+    void load();
+    return () => { scan.current++; };
+  }, [load]);
   if (!project) return <p className="sub">Escolha um projeto no filtro.</p>;
-  const act = (fail: string, fn: () => Promise<unknown>) => void fn().catch((e) => notify('error', fail, message(e))).finally(() => void load());
+  const act = (fail: string, fn: () => Promise<unknown>) => void fn().catch((e) => notify('error', fail, message(e))).finally(() => { if (useMissions.getState().project === project) void load(); });
   const groups = new Map<string, TodoItem[]>();
   for (const t of list?.todos ?? []) groups.set(t.file, [...(groups.get(t.file) ?? []), t]);
   return (

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const api = vi.hoisted(() => ({ missionTodos: vi.fn(), convertTodo: vi.fn(), dismissTodo: vi.fn(), missions: vi.fn() }));
@@ -60,6 +60,43 @@ describe('TODO panel', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Virar missão' }));
     await waitFor(() => expect(notify).toHaveBeenCalledWith('error', 'Não foi possível criar a missão', 'Este TODO mudou.'));
     await waitFor(() => expect(api.missionTodos).toHaveBeenCalledTimes(2));
+  });
+
+  it('ignores a slow scan of the project selected before', async () => {
+    let finish!: (v: unknown) => void;
+    api.missionTodos.mockImplementation((p: string) => (p === 'C:/a' ? new Promise((r) => { finish = r; }) : Promise.resolve({ todos: [{ ...list.todos[0], text: 'TODO b' , line: 1 }], truncated: false })));
+    useMissions.setState({ project: 'C:/a' });
+    render(<Todos />);
+    act(() => useMissions.setState({ project: 'C:/b' }));
+    expect(await screen.findByRole('button', { name: '1: TODO b' })).toBeTruthy();
+    await act(async () => { finish({ todos: [{ ...list.todos[0], text: 'TODO a', line: 2 }], truncated: false }); });
+    expect(screen.queryByRole('button', { name: '2: TODO a' })).toBeNull();
+    expect(screen.getByRole('button', { name: '1: TODO b' })).toBeTruthy();
+  });
+
+  it('clears the old error when the project changes', async () => {
+    api.missionTodos.mockRejectedValueOnce(new Error('falha em a'));
+    useMissions.setState({ project: 'C:/a' });
+    render(<Todos />);
+    expect(await screen.findByText('falha em a')).toBeTruthy();
+    let finish!: (v: unknown) => void;
+    api.missionTodos.mockImplementation(() => new Promise((r) => { finish = r; }));
+    act(() => useMissions.setState({ project: 'C:/b' }));
+    expect(screen.queryByText('falha em a')).toBeNull();
+    await act(async () => { finish(list); });
+  });
+
+  it('does not reload the old project when an action ends after a switch', async () => {
+    let finish!: (v: unknown) => void;
+    api.convertTodo.mockImplementation(() => new Promise((r) => { finish = r; }));
+    useMissions.setState({ project: 'C:/a' });
+    render(<Todos />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Virar missão' }));
+    act(() => useMissions.setState({ project: 'C:/b' }));
+    await screen.findByRole('button', { name: 'Virar missão' });
+    api.missionTodos.mockClear();
+    await act(async () => { finish({}); });
+    expect(api.missionTodos).not.toHaveBeenCalledWith('C:/a');
   });
 
   it('reports truncation and scan errors', async () => {
