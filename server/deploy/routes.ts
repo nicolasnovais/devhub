@@ -1,6 +1,6 @@
-import { execFile } from 'node:child_process';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { DeployLink, Project, TokenInfo, VercelProject } from '../../shared/types.ts';
+import { git } from '../git/run.ts';
 import * as repo from '../repo.ts';
 import type { Services } from '../services.ts';
 import { readMigrations } from './migrations.ts';
@@ -11,8 +11,7 @@ const strict = { not: {} } as const;
 const pathSchema = { type: 'string', minLength: 1, maxLength: 260 } as const;
 const nullable = (max: number, pattern?: string) => ({ type: ['string', 'null'], maxLength: max, ...(pattern ? { pattern } : {}) });
 
-const originOf = (path: string): Promise<string> =>
-  new Promise((resolve) => execFile('git', ['remote', 'get-url', 'origin'], { cwd: path, windowsHide: true, timeout: 5000 }, (err, out) => resolve(err ? '' : out)));
+const originOf = (path: string): Promise<string> => git(path, ['remote', 'get-url', 'origin']).catch(() => '');
 
 export function registerDeployRoutes(app: FastifyInstance, s: Services): void {
   const db = app.devhub.db!;
@@ -37,12 +36,12 @@ export function registerDeployRoutes(app: FastifyInstance, s: Services): void {
   });
 
   app.get('/api/deploy/token', async (): Promise<TokenInfo> => {
-    const client = await clientOr().catch(() => null);
-    if (!client) return { configured: s.deploy!.tokens.configured(), user: null, error: null };
+    const token = await s.deploy!.tokens.get().catch(() => null);
+    if (!token) return { configured: s.deploy!.tokens.configured(), user: null, error: null };
     try {
-      return { configured: true, user: await client.user(), error: null };
+      return { configured: true, user: await s.deploy!.makeClient(token).user(), error: null };
     } catch (e) {
-      return { configured: true, user: null, error: e instanceof Error ? e.message : String(e) };
+      return { configured: true, user: null, error: redact(e instanceof Error ? e.message : String(e), token) };
     }
   });
 

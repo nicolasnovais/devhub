@@ -79,6 +79,14 @@ describe('deploy routes', () => {
     expect((await get('/api/settings')).body).not.toContain('SECRET');
   });
 
+  it('redacts the token from the error of GET /token', async () => {
+    await put('/api/deploy/token', { token: 'SECRET-TOKEN' });
+    fakeClient.user.mockRejectedValueOnce(new Error('network down SECRET-TOKEN'));
+    const res = await get('/api/deploy/token');
+    expect(res.json().error).toBe('network down ***');
+    expect(res.body).not.toContain('SECRET');
+  });
+
   it('refuses a token the API rejects and stores nothing', async () => {
     fakeClient.user.mockRejectedValueOnce(new VercelError(403, 'no'));
     expect((await put('/api/deploy/token', { token: 'BAD-TOKEN' })).statusCode).toBe(400);

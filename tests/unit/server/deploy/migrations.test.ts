@@ -35,4 +35,11 @@ describe('readMigrations', () => {
     ]);
     expect(r.rows[0].path).toBe(join(m, '0001_a.sql'));
   });
+
+  it('ignores a directory named like a migration', async () => {
+    const m = join(d, 'supabase', 'migrations');
+    mkdirSync(join(m, 'x.sql'), { recursive: true });
+    writeFileSync(join(m, '0001_a.sql'), 'a');
+    expect((await readMigrations(d, [])).rows.map((x) => x.file)).toEqual(['0001_a.sql']);
+  });
 });

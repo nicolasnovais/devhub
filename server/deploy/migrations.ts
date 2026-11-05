@@ -10,7 +10,7 @@ export async function readMigrations(path: string, marks: Mark[]) {
   const dir = join(path, 'supabase', 'migrations');
   const hashes = new Map<string, string>();
   if (!existsSync(dir)) return { present: false, rows: [] as MigrationRow[], hashes };
-  const names = (await readdir(dir)).filter((n) => n.toLowerCase().endsWith('.sql')).sort();
+  const names = (await readdir(dir, { withFileTypes: true })).filter((e) => e.isFile() && e.name.toLowerCase().endsWith('.sql')).map((e) => e.name).sort();
   const byFile = new Map(marks.map((m) => [m.file, m]));
   const rows: MigrationRow[] = [];
   for (const file of names) {
