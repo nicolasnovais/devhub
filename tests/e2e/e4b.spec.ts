@@ -41,7 +41,7 @@ test('creates, edits, drags, finishes, archives and restores', async ({ page }) 
   await page.keyboard.press('Enter');
   await expect(card).toContainText('0/1');
   await w.getByRole('button', { name: 'Fechar detalhe' }).click();
-  await card.dragTo(doing.getByTestId('mission-card').filter({ hasText: 'Alvo' }));
+  await card.dragTo(doing.getByTestId('mission-card').filter({ hasText: 'Alvo' }), { targetPosition: { x: 20, y: 4 } });
   await expect(doing.getByTestId('mission-card').first()).toContainText('Primeira');
   await doing.getByTestId('mission-card').first().getByRole('combobox').selectOption('done');
   const done = w.getByRole('region', { name: 'Feito' });
@@ -57,6 +57,23 @@ test('creates, edits, drags, finishes, archives and restores', async ({ page }) 
   await page.reload();
   await expect(page.getByTestId('desktop')).toBeVisible({ timeout: 30_000 });
   await expect(win(page, 'missoes').getByRole('region', { name: 'Feito' }).getByTestId('mission-card')).toContainText('0/1');
+});
+
+test('drags a card below the next one with the lower half of the target', async ({ page }) => {
+  const w = await openMissions(page);
+  const backlog = w.getByRole('region', { name: 'Backlog' });
+  for (const title of ['Topo', 'Base']) {
+    await w.getByLabel('Nova missão em Backlog').fill(title);
+    await page.keyboard.press('Enter');
+    await expect(backlog.getByTestId('mission-card').filter({ hasText: title })).toBeVisible();
+  }
+  const cards = backlog.getByTestId('mission-card');
+  await expect(cards.first()).toContainText('Topo');
+  const target = cards.filter({ hasText: 'Base' });
+  const box = (await target.boundingBox())!;
+  await cards.filter({ hasText: 'Topo' }).dragTo(target, { targetPosition: { x: 20, y: box.height - 4 } });
+  await expect(cards.first()).toContainText('Base');
+  await expect(cards.last()).toContainText('Topo');
 });
 
 test('mission fields follow the theme and stay readable', async ({ page }) => {

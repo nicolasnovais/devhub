@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Mission } from '../../../shared/types.ts';
 
@@ -124,8 +124,80 @@ describe('board', () => {
     useProjects.setState({ projects: [{ path: 'C:/ok', name: 'ok', hidden: false, missing: false }] as never });
     render(<MissionsApp winId="w" />);
     expect(await screen.findByText('sumiu · projeto indisponível')).toBeTruthy();
-    expect(screen.getByText('ok')).toBeTruthy();
-    expect(screen.getAllByText(/indisponível/)).toHaveLength(1);
+    const fine = screen.getByText('Dois').closest('[data-testid="mission-card"]') as HTMLElement;
+    expect(within(fine).getByText('ok')).toBeTruthy();
+    expect(within(fine).queryByText(/indisponível/)).toBeNull();
+  });
+
+  describe('drop position', () => {
+    const cardOf = (title: string) => screen.getByText(title).closest('[data-testid="mission-card"]') as HTMLElement;
+    /** Mid height of the target is y = 120. */
+    const pointer = (target: HTMLElement, type: 'dragOver' | 'drop', clientY: number, dataTransfer: object) => {
+      vi.spyOn(target, 'getBoundingClientRect').mockReturnValue({ top: 100, height: 40 } as DOMRect);
+      const e = createEvent[type](target, { dataTransfer });
+      Object.defineProperty(e, 'clientY', { value: clientY });
+      fireEvent(target, e);
+    };
+    const dragDrop = (from: string, to: string, clientY: number) => {
+      const data = new Map<string, string>();
+      const dataTransfer = { setData: (k: string, v: string) => data.set(k, v), getData: (k: string) => data.get(k) ?? '', effectAllowed: '', dropEffect: '' };
+      fireEvent.dragStart(cardOf(from), { dataTransfer });
+      pointer(cardOf(to), 'drop', clientY, dataTransfer);
+    };
+    beforeEach(() => {
+      api.moveMission.mockResolvedValue(mk(1, 'Um'));
+      api.missions.mockImplementation(async (archived: boolean) => (archived ? [] : [mk(1, 'Um'), mk(2, 'Dois'), mk(3, 'Tres'), mk(4, 'Outra', { column: 'doing' })]));
+    });
+
+    it('places the card before the target on the upper half', async () => {
+      render(<MissionsApp winId="w" />);
+      await screen.findByText('Um');
+      dragDrop('Tres', 'Um', 110);
+      await waitFor(() => expect(api.moveMission).toHaveBeenCalledWith(3, 'backlog', 1));
+    });
+
+    it('places the card after the target on the lower half', async () => {
+      render(<MissionsApp winId="w" />);
+      await screen.findByText('Um');
+      dragDrop('Um', 'Dois', 130);
+      await waitFor(() => expect(api.moveMission).toHaveBeenCalledWith(1, 'backlog', 3));
+    });
+
+    it('sends the card to the end on the lower half of the last card', async () => {
+      render(<MissionsApp winId="w" />);
+      await screen.findByText('Um');
+      dragDrop('Um', 'Outra', 130);
+      await waitFor(() => expect(api.moveMission).toHaveBeenCalledWith(1, 'doing', null));
+    });
+
+    it('uses the next visible card under a filter', async () => {
+      useMissions.setState({ query: 'o' });
+      api.missions.mockImplementation(async (archived: boolean) => (archived ? [] : [mk(1, 'Um o'), mk(2, 'Dois'), mk(3, 'Xyz'), mk(5, 'Cinco')]));
+      render(<MissionsApp winId="w" />);
+      await screen.findByText('Um o');
+      dragDrop('Um o', 'Dois', 130);
+      await waitFor(() => expect(api.moveMission).toHaveBeenCalledWith(1, 'backlog', 5));
+    });
+
+    it('does nothing when the card lands where it already is', async () => {
+      render(<MissionsApp winId="w" />);
+      await screen.findByText('Um');
+      dragDrop('Dois', 'Um', 130);
+      dragDrop('Dois', 'Dois', 110);
+      expect(api.moveMission).not.toHaveBeenCalled();
+    });
+
+    it('marks where the card will land', async () => {
+      render(<MissionsApp winId="w" />);
+      await screen.findByText('Um');
+      const target = cardOf('Dois');
+      pointer(target, 'dragOver', 110, {});
+      expect(target.className).toContain('drop-before');
+      pointer(target, 'dragOver', 130, {});
+      expect(target.className).toContain('drop-after');
+      fireEvent.dragLeave(target);
+      expect(target.className).not.toContain('drop-');
+    });
   });
 
   it('shows the error of a failed load', async () => {

@@ -6,8 +6,14 @@ import { useMissions } from './store.ts';
 
 const KEY = 'text/x-devhub-mission';
 const dragged = (e: DragEvent) => Number(e.dataTransfer.getData(KEY)) || null;
+const half = (e: DragEvent<HTMLElement>): 'before' | 'after' => {
+  const box = e.currentTarget.getBoundingClientRect();
+  return e.clientY > box.top + box.height / 2 ? 'after' : 'before';
+};
 
-function Card({ m }: { m: Mission }) {
+/** `next` is the visible card right below, or null for the last one. */
+function Card({ m, next }: { m: Mission; next: number | null }) {
+  const [over, setOver] = useState<'before' | 'after' | null>(null);
   const projects = useProjects((s) => s.projects);
   const { move, set } = useMissions.getState();
   const name = projectLabel(m, projects);
@@ -17,15 +23,18 @@ function Card({ m }: { m: Mission }) {
   return (
     <article
       data-testid="mission-card"
-      className={`mission-card p-${m.priority}`}
+      className={`mission-card p-${m.priority}${over ? ` drop-${over}` : ''}`}
       draggable
       onDragStart={(e) => { e.dataTransfer.setData(KEY, String(m.id)); e.dataTransfer.effectAllowed = 'move'; }}
-      onDragOver={(e) => e.preventDefault()}
+      onDragOver={(e) => { e.preventDefault(); setOver(half(e)); }}
+      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(null); }}
       onDrop={(e) => {
         e.preventDefault();
         e.stopPropagation();
+        setOver(null);
         const id = dragged(e);
-        if (id && id !== m.id) void move(id, m.column, m.id);
+        const before = half(e) === 'after' ? next : m.id;
+        if (id && id !== m.id && id !== before) void move(id, m.column, before);
       }}
     >
       <button className="mission-open" onClick={() => set({ selected: m.id })}>
@@ -74,7 +83,7 @@ function Column({ id, title, list }: { id: MissionColumn; title: string; list: M
           setText('');
         }}
       />
-      <div className="mission-list">{list.map((m) => <Card key={m.id} m={m} />)}</div>
+      <div className="mission-list">{list.map((m, i) => <Card key={m.id} m={m} next={list[i + 1]?.id ?? null} />)}</div>
     </section>
   );
 }
