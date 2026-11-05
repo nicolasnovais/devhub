@@ -1,4 +1,5 @@
 import type { WsEvent } from '../../../shared/types.ts';
+import { useDeploy } from '../deploy/store.ts';
 import { useGit } from '../git/store.ts';
 import { setFilesSender, useFiles } from '../files/store.ts';
 import { useNotify } from '../notify/store.ts';
@@ -22,6 +23,9 @@ export function handleEvent(e: WsEvent): void {
       break;
     case 'git:progress':
       if (samePath(useGit.getState().path, e.data.path)) useGit.setState({ progress: e.data.line });
+      break;
+    case 'deploy:updated':
+      useDeploy.getState().updated(e.data.path);
       break;
     case 'files:changed':
       useFiles.getState().changed(e.data);

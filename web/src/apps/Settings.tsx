@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { KeepAwakeMode, Quality, ShellId, ShellOption } from '../../../shared/types.ts';
+import { TokenSettings } from '../deploy/TokenSettings.tsx';
 import { useFiles } from '../files/store.ts';
 import { api } from '../lib/api.ts';
 import { notify } from '../notify/store.ts';
@@ -165,6 +166,7 @@ export function SettingsApp(_props: { winId?: string }) {
 
       <ProjectsSettings />
       <FilesSettings />
+      <TokenSettings />
 
       <section>
         <h3>Espaços de trabalho</h3>

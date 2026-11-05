@@ -474,3 +474,14 @@ h1, h2, h3 { font-family: var(--head); font-weight: 600; }
 .git-commit textarea { width: 100%; resize: vertical; font-size: 13px; }
 .git-commit-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .git-commit-row small { font-size: 13px; }
+
+.git-deploys, .git-mig ul { list-style: none; margin: 0; padding: 0; }
+.dep, .mig { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 4px 0; font-size: 13px; }
+.dep-ready b { color: var(--cyan); }
+.dep-error b { color: var(--red); }
+.dep-building b { color: var(--y); }
+.mig-pending .mig-state { color: var(--y); }
+.mig-changed .mig-state { color: var(--red); }
+.mig-applied .mig-state { color: var(--sub); }
+.mig-sql { flex-basis: 100%; }
+.mig-sql pre { margin: 0; padding: 8px; overflow: auto; font-family: var(--mono); font-size: 13px; }

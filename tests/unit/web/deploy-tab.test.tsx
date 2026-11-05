@@ -1,0 +1,171 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const api = vi.hoisted(() => ({
+  deployToken: vi.fn(), deploySetToken: vi.fn(), deployClearToken: vi.fn(), deployProjects: vi.fn(), deployLink: vi.fn(), deploySetLink: vi.fn(),
+  deployments: vi.fn(), deployLog: vi.fn(), migrations: vi.fn(), markMigration: vi.fn(), unmarkMigration: vi.fn(), readFile: vi.fn(),
+}));
+vi.mock('../../../web/src/lib/api.ts', async (orig) => ({ ...(await orig<object>()), api }));
+
+import { DeployTab } from '../../../web/src/deploy/DeployTab.tsx';
+import { useDeploy } from '../../../web/src/deploy/store.ts';
+import { TokenSettings } from '../../../web/src/deploy/TokenSettings.tsx';
+import { useGit } from '../../../web/src/git/store.ts';
+
+const dep = { id: 'd1', url: 'https://x.vercel.app', state: 'READY', production: true, branch: 'main', sha: 'abcdef1234', message: 'feat: x', createdAt: 1000, readyAt: 61000 };
+const noLink = { projectPath: 'C:\\p', vercelProjectId: null, vercelProjectName: null, vercelTeamId: null, productionBranch: null, supabaseRef: null };
+const linked = { ...noLink, vercelProjectId: 'prj', vercelProjectName: 'site', productionBranch: 'main' };
+const rows = [
+  { file: '0001.sql', path: 'C:\\p\\supabase\\migrations\\0001.sql', state: 'applied', outOfOrder: false, appliedAt: 't' },
+  { file: '0002.sql', path: 'C:\\p\\supabase\\migrations\\0002.sql', state: 'pending', outOfOrder: true, appliedAt: null },
+  { file: '0003.sql', path: 'C:\\p\\supabase\\migrations\\0003.sql', state: 'changed', outOfOrder: false, appliedAt: 't' },
+];
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  useGit.setState({ path: 'C:\\p' });
+  useDeploy.getState().clear();
+});
+afterEach(cleanup);
+
+describe('DeployTab', () => {
+  it('explains how to configure without a token and still shows migrations', async () => {
+    api.deployToken.mockResolvedValue({ configured: false, user: null, error: null });
+    api.deployLink.mockResolvedValue(noLink);
+    api.migrations.mockResolvedValue({ present: true, supabaseRef: null, rows });
+    render(<DeployTab />);
+    expect(await screen.findByText(/Configurações, seção Deploy/)).toBeTruthy();
+    expect(await screen.findByText('0002.sql')).toBeTruthy();
+  });
+
+  it('suggests a link and saves it after confirmation', async () => {
+    api.deployToken.mockResolvedValue({ configured: true, user: 'n', error: null });
+    api.deployLink.mockResolvedValue(noLink);
+    api.deployProjects.mockResolvedValue({ projects: [{ id: 'prj', name: 'site', teamId: 't1', repo: 'o/r', productionBranch: 'main' }], suggested: 'prj' });
+    api.migrations.mockResolvedValue({ present: false, supabaseRef: null, rows: [] });
+    api.deploySetLink.mockResolvedValue(linked);
+    render(<DeployTab />);
+    const select = await screen.findByLabelText('Projeto na Vercel') as HTMLSelectElement;
+    expect(select.value).toBe('prj');
+    fireEvent.click(screen.getByRole('button', { name: 'Vincular' }));
+    await waitFor(() => expect(api.deploySetLink).toHaveBeenCalledWith({ path: 'C:\\p', vercelProjectId: 'prj', vercelProjectName: 'site', vercelTeamId: 't1', productionBranch: 'main', supabaseRef: null }));
+  });
+
+  it('lists deployments and opens the build log', async () => {
+    api.deployToken.mockResolvedValue({ configured: true, user: 'n', error: null });
+    api.deployLink.mockResolvedValue(linked);
+    api.deployments.mockResolvedValue({ deployments: [dep], fetchedAt: 5, error: null });
+    api.migrations.mockResolvedValue({ present: false, supabaseRef: null, rows: [] });
+    api.deployLog.mockResolvedValue({ log: 'Build OK' });
+    render(<DeployTab />);
+    fireEvent.click(await screen.findByText('feat: x'));
+    expect(await screen.findByText('Build OK')).toBeTruthy();
+    expect(screen.getByText('produção')).toBeTruthy();
+    expect(screen.getByText('1 min')).toBeTruthy();
+  });
+
+  it('shows the last read and its time when the API fails', async () => {
+    api.deployToken.mockResolvedValue({ configured: true, user: 'n', error: null });
+    api.deployLink.mockResolvedValue(linked);
+    api.deployments.mockResolvedValue({ deployments: [dep], fetchedAt: 5, error: 'Vercel fora do ar' });
+    api.migrations.mockResolvedValue({ present: false, supabaseRef: null, rows: [] });
+    render(<DeployTab />);
+    expect(await screen.findByText(/Vercel fora do ar/)).toBeTruthy();
+    expect(screen.getByText('feat: x')).toBeTruthy();
+  });
+
+  it('asks for a new token when the stored one fails', async () => {
+    api.deployToken.mockResolvedValue({ configured: true, user: null, error: 'Not authorized' });
+    api.deployLink.mockResolvedValue(linked);
+    api.deployments.mockResolvedValue({ deployments: [], fetchedAt: null, error: null });
+    api.migrations.mockResolvedValue({ present: false, supabaseRef: null, rows: [] });
+    render(<DeployTab />);
+    expect(await screen.findByText(/Token inválido/)).toBeTruthy();
+  });
+});
+
+describe('Migrations', () => {
+  beforeEach(() => {
+    api.deployToken.mockResolvedValue({ configured: false, user: null, error: null });
+    api.deployLink.mockResolvedValue({ ...noLink, supabaseRef: 'abcdefghijklmnopqrst' });
+    api.migrations.mockResolvedValue({ present: true, supabaseRef: 'abcdefghijklmnopqrst', rows });
+  });
+
+  it('labels each state and the out-of-order warning', async () => {
+    render(<DeployTab />);
+    expect(await screen.findByText('aplicada')).toBeTruthy();
+    expect(screen.getByText('pendente')).toBeTruthy();
+    expect(screen.getByText('alterada depois de aplicada')).toBeTruthy();
+    expect(screen.getByText('fora de ordem')).toBeTruthy();
+  });
+
+  it('marks after a confirmation and skips when refused', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true);
+    api.markMigration.mockResolvedValue(undefined);
+    render(<DeployTab />);
+    const mark = await screen.findByRole('button', { name: 'Marcar 0002.sql como aplicada' });
+    fireEvent.click(mark);
+    expect(api.markMigration).not.toHaveBeenCalled();
+    fireEvent.click(mark);
+    await waitFor(() => expect(api.markMigration).toHaveBeenCalledWith('C:\\p', '0002.sql'));
+    confirm.mockRestore();
+  });
+
+  it('shows the SQL and copies it', async () => {
+    const writeText = vi.fn(async () => {});
+    Object.assign(navigator, { clipboard: { writeText } });
+    api.readFile.mockResolvedValue({ content: 'select 1;' });
+    render(<DeployTab />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver 0002.sql' }));
+    expect(await screen.findByText('select 1;')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Copiar 0002.sql' }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('select 1;'));
+  });
+
+  it('links to the SQL Editor only with a ref', async () => {
+    render(<DeployTab />);
+    const a = await screen.findAllByRole('link', { name: 'SQL Editor' });
+    expect(a[0].getAttribute('href')).toBe('https://supabase.com/dashboard/project/abcdefghijklmnopqrst/sql/new');
+  });
+
+  it('offers to mark all only when nothing is marked', async () => {
+    api.migrations.mockResolvedValue({ present: true, supabaseRef: null, rows: rows.map((r) => ({ ...r, state: 'pending', appliedAt: null, outOfOrder: false })) });
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    api.markMigration.mockResolvedValue(undefined);
+    render(<DeployTab />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Marcar todas como aplicadas' }));
+    await waitFor(() => expect(api.markMigration).toHaveBeenCalledWith('C:\\p'));
+  });
+});
+
+describe('TokenSettings', () => {
+  it('saves a token, clears the field and never shows it again', async () => {
+    api.deployToken.mockResolvedValue({ configured: false, user: null, error: null });
+    api.deploySetToken.mockResolvedValue({ configured: true, user: 'nico', error: null });
+    render(<TokenSettings />);
+    const input = await screen.findByLabelText('Token da Vercel') as HTMLInputElement;
+    expect(input.type).toBe('password');
+    fireEvent.change(input, { target: { value: 'tok12345' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar token' }));
+    expect(await screen.findByText(/Conectado como nico/)).toBeTruthy();
+    expect(input.value).toBe('');
+  });
+
+  it('shows the error of a rejected token', async () => {
+    api.deployToken.mockResolvedValue({ configured: false, user: null, error: null });
+    api.deploySetToken.mockRejectedValue(new Error('Not authorized'));
+    render(<TokenSettings />);
+    fireEvent.change(await screen.findByLabelText('Token da Vercel'), { target: { value: 'tok12345' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar token' }));
+    expect(await screen.findByText(/Not authorized/)).toBeTruthy();
+  });
+
+  it('removes the token', async () => {
+    api.deployToken.mockResolvedValue({ configured: true, user: 'nico', error: null });
+    api.deployClearToken.mockResolvedValue(undefined);
+    render(<TokenSettings />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Remover token' }));
+    await waitFor(() => expect(api.deployClearToken).toHaveBeenCalled());
+  });
+});

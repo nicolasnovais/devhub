@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../../../web/src/lib/api.ts', () => ({
   api: {
     shells: vi.fn(async () => []),
+    deployToken: vi.fn(async () => ({ configured: false, user: null, error: null })),
     putSettings: vi.fn(async (p: object) => ({ ...DEFAULT_SETTINGS, ...p })),
     filesInfo: vi.fn(async () => ({ roots: [], index: [{ root: 'C:\\Code', state: 'ready', count: 1234, error: null }], rgError: null })),
     rebuildIndex: vi.fn(async () => {}),

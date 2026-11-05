@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import type { Project } from '../../../shared/types.ts';
+import { DeployTab } from '../deploy/DeployTab.tsx';
 import { Branches } from '../git/Branches.tsx';
 import { Changes } from '../git/Changes.tsx';
 import { History } from '../git/History.tsx';
@@ -44,7 +45,7 @@ export function GitApp(_: { winId: string }) {
           {tab === 'changes' && <Changes />}
           {tab === 'history' && <History />}
           {tab === 'branches' && <Branches />}
-          {tab === 'deploy' && <p className="sub">Deploy chega na tarefa 14.</p>}
+          {tab === 'deploy' && <DeployTab />}
         </main>
       )}
     </div>
