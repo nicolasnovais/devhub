@@ -1,8 +1,9 @@
-import { mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { missionGrep } from '../../../../server/missions/commits.ts';
+import { missionCommits, missionGrep } from '../../../../server/missions/commits.ts';
 import { rgBinary } from '../../../../server/files/rg.ts';
 import { scanTodos, titleFromTodo, todoHash } from '../../../../server/missions/todos.ts';
 import { missionHarness } from './harness.ts';
@@ -33,6 +34,27 @@ describe('commit links', () => {
     h.r.sh('switch', '-q', 'main');
     const res = await h.call('GET', `/api/missions/${id}/commits`);
     expect(res.json().map((c: { subject: string }) => c.subject).sort()).toEqual([`M-${id} on a branch`, `feat: x (M-${id})`, `fix: m-${id} again`].sort());
+  });
+
+  it('finds a commit made on a detached HEAD', async () => {
+    const m = await mission({ projectPath: h.r.dir });
+    h.r.sh('checkout', '-q', '--detach');
+    commit(`feat: solto (M-${m.id})`);
+    const res = await h.call('GET', `/api/missions/${m.id}/commits`);
+    expect(res.json().map((c: { subject: string }) => c.subject)).toEqual([`feat: solto (M-${m.id})`]);
+  });
+
+  it('lists a commit once when HEAD is also on a branch', async () => {
+    const m = await mission({ projectPath: h.r.dir });
+    commit(`feat: x (M-${m.id})`);
+    expect((await h.call('GET', `/api/missions/${m.id}/commits`)).json()).toHaveLength(1);
+  });
+
+  it('answers an empty list for a repository without commits', async () => {
+    const dir = join(h.r.base, 'vazio');
+    mkdirSync(dir);
+    execFileSync('git', ['init', '-q'], { cwd: dir });
+    expect(await missionCommits(dir, 1)).toEqual([]);
   });
 
   it('does not list stash commits', async () => {
