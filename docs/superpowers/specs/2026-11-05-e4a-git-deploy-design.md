@@ -78,18 +78,20 @@ Nova versão do schema com duas tabelas:
 
 ```sql
 CREATE TABLE deploy_links (
-  project_path TEXT PRIMARY KEY,
+  project_key TEXT PRIMARY KEY,
+  project_path TEXT NOT NULL,
   vercel_project_id TEXT,
   vercel_project_name TEXT,
+  vercel_team_id TEXT,
   production_branch TEXT,
   supabase_ref TEXT
 );
 CREATE TABLE migration_marks (
-  project_path TEXT NOT NULL,
+  project_key TEXT NOT NULL,
   file_name TEXT NOT NULL,
   sha256 TEXT NOT NULL,
   applied_at TEXT NOT NULL,
-  PRIMARY KEY (project_path, file_name)
+  PRIMARY KEY (project_key, file_name)
 );
 ```
 
@@ -218,3 +220,14 @@ O token é decifrado só em memória, nunca aparece em log ou resposta, e só va
 - Typecheck, unitários, build e E2E passam.
 - Revisão final da branch feita, com achados corrigidos.
 - Checklist manual aprovado pelo Nicolas: commit por trecho num projeto real, push forte bloqueado sem o nome, deploys do varzeapro visíveis com token real, migrations pendentes corretas.
+
+## 10. Ajustes feitos ao escrever o plano (2026-11-05)
+
+Esta seção vence as anteriores em caso de conflito.
+
+1. **Times da Vercel:** contas pessoais podem viver num time padrão. `deploy_links` ganha `vercel_team_id`, e toda chamada da API leva `teamId` quando ele existe. A sugestão de vínculo varre a conta e cada time de `/v2/teams`.
+2. **Marcar todas:** `PUT /api/deploy/migrations/mark` sem `file` marca todas as migrations do projeto.
+3. **Ver o SQL:** a aba lê o arquivo por `GET /api/files/read`, sem rota nova.
+4. **Destino do push:** o servidor sempre roda `git push <remoto> <branch>:refs/heads/<destino>`, com o destino que classificou. `push.default` não muda o destino.
+5. **Atualização da aba Alterações:** o app relê o status a cada 5 s enquanto está aberto e a página está visível, porque edições no disco não geram evento `projects`.
+6. **Deploys:** `GET /api/deploy/deployments` devolve `{ deployments, fetchedAt, error }` do cache do poller.

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { DEFAULT_SETTINGS, type DraftMeta, type Disk, type FileDraft, type Notification, type NotificationKind, type RecentFile, type Sample, type Settings, type WindowRow, type Workspace } from '../shared/types.ts';
+import { DEFAULT_SETTINGS, type DeployLink, type DraftMeta, type Disk, type FileDraft, type Notification, type NotificationKind, type RecentFile, type Sample, type Settings, type WindowRow, type Workspace } from '../shared/types.ts';
 import type { Db } from './db.ts';
 import { sep } from 'node:path';
 import { pathKey } from './paths.ts';
@@ -215,4 +215,30 @@ export function moveRecentTree(db: Db, from: string, to: string): void {
 
 export function forgetRecentTree(db: Db, path: string): void {
   deleteTree(db, 'recent_files', path);
+}
+
+type LinkRow = { project_path: string; vercel_project_id: string | null; vercel_project_name: string | null; vercel_team_id: string | null; production_branch: string | null; supabase_ref: string | null };
+const toLink = (r: LinkRow): DeployLink => ({ projectPath: r.project_path, vercelProjectId: r.vercel_project_id, vercelProjectName: r.vercel_project_name, vercelTeamId: r.vercel_team_id, productionBranch: r.production_branch, supabaseRef: r.supabase_ref });
+
+export function getDeployLink(db: Db, path: string): DeployLink | null {
+  const r = db.prepare('SELECT * FROM deploy_links WHERE project_key = ?').get(pathKey(path)) as LinkRow | undefined;
+  return r ? toLink(r) : null;
+}
+export function listDeployLinks(db: Db): DeployLink[] {
+  return (db.prepare('SELECT * FROM deploy_links').all() as LinkRow[]).map(toLink);
+}
+export function upsertDeployLink(db: Db, l: DeployLink): void {
+  db.prepare(`INSERT INTO deploy_links VALUES (?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT (project_key) DO UPDATE SET project_path = excluded.project_path, vercel_project_id = excluded.vercel_project_id, vercel_project_name = excluded.vercel_project_name,
+      vercel_team_id = excluded.vercel_team_id, production_branch = excluded.production_branch, supabase_ref = excluded.supabase_ref`)
+    .run(pathKey(l.projectPath), l.projectPath, l.vercelProjectId, l.vercelProjectName, l.vercelTeamId, l.productionBranch, l.supabaseRef);
+}
+export function listMigrationMarks(db: Db, path: string): { file: string; sha256: string; appliedAt: string }[] {
+  return db.prepare('SELECT file_name AS file, sha256, applied_at AS appliedAt FROM migration_marks WHERE project_key = ? ORDER BY file_name').all(pathKey(path)) as { file: string; sha256: string; appliedAt: string }[];
+}
+export function setMigrationMark(db: Db, path: string, file: string, sha256: string, appliedAt: string): void {
+  db.prepare('INSERT OR REPLACE INTO migration_marks VALUES (?, ?, ?, ?)').run(pathKey(path), file, sha256, appliedAt);
+}
+export function deleteMigrationMark(db: Db, path: string, file: string): void {
+  db.prepare('DELETE FROM migration_marks WHERE project_key = ? AND file_name = ?').run(pathKey(path), file);
 }

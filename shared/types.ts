@@ -170,7 +170,9 @@ export type WsEvent =
   | { type: 'files:changed'; data: FilesChanged }
   | { type: 'files:index'; data: IndexState }
   | { type: 'file:saved'; data: { path: string; projectPath: string | null } }
-  | { type: 'file:created'; data: { path: string; kind: 'file' | 'dir'; projectPath: string | null } };
+  | { type: 'file:created'; data: { path: string; kind: 'file' | 'dir'; projectPath: string | null } }
+  | { type: 'git:progress'; data: { path: string; op: 'push' | 'pull' | 'fetch'; line: string } }
+  | { type: 'deploy:updated'; data: { path: string } };
 
 export type Quality = 'auto' | 'full' | 'eco' | 'off';
 export type Settings = {
@@ -209,3 +211,67 @@ export const DEFAULT_SETTINGS: Settings = {
 
 export type Health = { ok: boolean; db: boolean; version: string; uptime: number; dbError?: string; dbPath?: string };
 export type SystemInfo = { version: string; uptime: number; dataDir: string; autostart: boolean };
+
+export type GitFileStatus = 'M' | 'A' | 'D' | 'R' | 'C' | 'T' | 'U' | '?';
+export type GitFile = { path: string; oldPath: string | null; status: GitFileStatus };
+export type GitOperation = 'merge' | 'rebase' | 'cherry-pick' | 'revert';
+export type GitStatus = {
+  branch: string | null;
+  upstream: string | null;
+  ahead: number;
+  behind: number;
+  hasOrigin: boolean;
+  hasCommits: boolean;
+  operation: GitOperation | null;
+  staged: GitFile[];
+  unstaged: GitFile[];
+  untracked: GitFile[];
+  conflicted: GitFile[];
+};
+export type GitHunk = { index: number; header: string };
+export type GitDiff = {
+  file: string;
+  staged: boolean;
+  binary: boolean;
+  tooLarge: boolean;
+  /** True when hunks cannot be staged one by one (binary, rename, new file, too large). */
+  wholeOnly: boolean;
+  oldText: string;
+  newText: string;
+  hunks: GitHunk[];
+  diffHash: string;
+};
+export type GitCommit = { hash: string; short: string; subject: string; author: string; date: number };
+export type GitCommitDetail = { commit: GitCommit; patch: string; truncated: boolean };
+export type GitBranch = { name: string; remote: boolean; current: boolean; upstream: string | null; date: number };
+export type PushLevel = 'normal' | 'preview' | 'production';
+export type PushGuard = { level: PushLevel; projectName: string; productionBranch: string };
+export type PushPreview = { remote: string; branch: string; target: string; setUpstream: boolean; commits: GitCommit[]; guard: PushGuard };
+export type GitOutput = { output: string };
+
+export type DeployLink = {
+  projectPath: string;
+  vercelProjectId: string | null;
+  vercelProjectName: string | null;
+  vercelTeamId: string | null;
+  productionBranch: string | null;
+  supabaseRef: string | null;
+};
+export type VercelProject = { id: string; name: string; teamId: string | null; repo: string | null; productionBranch: string | null };
+export type DeployState = 'QUEUED' | 'INITIALIZING' | 'BUILDING' | 'READY' | 'ERROR' | 'CANCELED';
+export type Deployment = {
+  id: string;
+  url: string;
+  state: DeployState;
+  production: boolean;
+  branch: string | null;
+  sha: string | null;
+  message: string | null;
+  createdAt: number;
+  readyAt: number | null;
+};
+export type DeploymentsInfo = { deployments: Deployment[]; fetchedAt: number | null; error: string | null };
+export type TokenInfo = { configured: boolean; user: string | null; error: string | null };
+export type MigrationState = 'applied' | 'pending' | 'changed';
+export type MigrationRow = { file: string; path: string; state: MigrationState; outOfOrder: boolean; appliedAt: string | null };
+export type MigrationsInfo = { present: boolean; supabaseRef: string | null; rows: MigrationRow[] };

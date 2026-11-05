@@ -53,6 +53,22 @@ const MIGRATIONS: string[] = [
      base_size INTEGER NOT NULL,
      updated_at INTEGER NOT NULL
    );`,
+  `CREATE TABLE deploy_links (
+     project_key TEXT PRIMARY KEY,
+     project_path TEXT NOT NULL,
+     vercel_project_id TEXT,
+     vercel_project_name TEXT,
+     vercel_team_id TEXT,
+     production_branch TEXT,
+     supabase_ref TEXT
+   );
+   CREATE TABLE migration_marks (
+     project_key TEXT NOT NULL,
+     file_name TEXT NOT NULL,
+     sha256 TEXT NOT NULL,
+     applied_at TEXT NOT NULL,
+     PRIMARY KEY (project_key, file_name)
+   );`,
 ];
 
 export function openDb(file: string): Db {
