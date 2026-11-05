@@ -1,7 +1,7 @@
 # DEVHUB OS · E5a Gamificação — Design
 
 **Data:** 2026-11-05
-**Status:** aguardando revisão da spec escrita
+**Status:** aprovada pelo usuário
 **Autor:** Nicolas F. Máximo, com Claude
 **Base:** E4b Missões (`main` 9d22c13).
 
