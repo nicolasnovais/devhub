@@ -434,7 +434,7 @@ h1, h2, h3 { font-family: var(--head); font-weight: 600; }
 .git-repo:hover { background: rgba(0, 229, 245, 0.08); }
 .git-repo.on { border-left-color: var(--y); background: rgba(252, 238, 10, 0.06); }
 .git-repo small { font-size: 13px; color: var(--mute); }
-.git-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.git-main { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .git-empty { display: grid; place-items: center; color: var(--mute); }
 .git-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line, rgba(255, 255, 255, 0.1)); }
 .git-tabs button { padding: 8px 12px; font-size: 13px; border-bottom: 2px solid transparent; }
@@ -455,6 +455,22 @@ h1, h2, h3 { font-family: var(--head); font-weight: 600; }
 .git-hunks li { display: flex; align-items: center; gap: 8px; }
 .git-hunks code { color: var(--sub); font-size: 13px; }
 .git-diff { padding: 8px; overflow: auto; min-width: 0; }
+.git-sync { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-bottom: 1px solid var(--line, rgba(255, 255, 255, 0.1)); }
+.git-sync small { font-size: 13px; color: var(--mute); }
+.git-progress { flex: 1; min-width: 0; font-size: 13px; color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.git-band, .git-danger { border: 1px solid var(--red); padding: 8px; font-size: 13px; display: flex; align-items: center; gap: 8px; }
+.git-danger { display: block; }
+.git-push { position: absolute; top: 48px; right: 12px; z-index: 5; width: min(420px, 90%); display: flex; flex-direction: column; gap: 8px; padding: 12px; background: var(--bg, #0b0b10); border: 1px solid var(--y); box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6); }
+.git-push-list { list-style: none; margin: 0; padding: 0; max-height: 200px; overflow: auto; font-size: 13px; }
+.git-push-row { display: flex; justify-content: flex-end; gap: 8px; }
+.git-history { display: grid; grid-template-columns: minmax(240px, 40%) 1fr; }
+.git-history ul, .git-branches ul { list-style: none; margin: 0; padding: 0; overflow: auto; }
+.git-commit-row-btn { display: flex; gap: 8px; width: 100%; padding: 4px 8px; text-align: left; font-size: 13px; }
+.git-commit-row-btn:hover { background: rgba(0, 229, 245, 0.08); }
+.git-patch { margin: 0; padding: 8px; overflow: auto; font-family: monospace; font-size: 13px; white-space: pre; }
+.git-branches li { display: flex; align-items: center; gap: 8px; padding: 4px 8px; font-size: 13px; }
+.git-branches li.on { color: var(--y); }
+.git-new-branch { display: flex; gap: 8px; padding: 8px; }
 .git-commit textarea { width: 100%; resize: vertical; font-size: 13px; }
 .git-commit-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .git-commit-row small { font-size: 13px; }
