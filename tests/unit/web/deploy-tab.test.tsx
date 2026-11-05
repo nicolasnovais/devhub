@@ -8,6 +8,9 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('../../../web/src/lib/api.ts', async (orig) => ({ ...(await orig<object>()), api }));
 
+const notify = vi.hoisted(() => vi.fn());
+vi.mock('../../../web/src/notify/store.ts', async (orig) => ({ ...(await orig<object>()), notify }));
+
 import { DeployTab } from '../../../web/src/deploy/DeployTab.tsx';
 import { useDeploy } from '../../../web/src/deploy/store.ts';
 import { TokenSettings } from '../../../web/src/deploy/TokenSettings.tsx';
@@ -136,6 +139,53 @@ describe('Migrations', () => {
     render(<DeployTab />);
     fireEvent.click(await screen.findByRole('button', { name: 'Marcar todas como aplicadas' }));
     await waitFor(() => expect(api.markMigration).toHaveBeenCalledWith('C:\\p'));
+  });
+});
+
+describe('failures', () => {
+  it('reports a rejected mark, unmark and mark-all', async () => {
+    api.deployToken.mockResolvedValue({ configured: false, user: null, error: null });
+    api.deployLink.mockResolvedValue(noLink);
+    api.migrations.mockResolvedValue({ present: true, supabaseRef: null, rows });
+    api.markMigration.mockRejectedValue(new Error('boom'));
+    api.unmarkMigration.mockRejectedValue(new Error('boom'));
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    render(<DeployTab />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Marcar 0002.sql como aplicada' }));
+    await waitFor(() => expect(notify).toHaveBeenCalledWith('error', 'Não foi possível atualizar a migration', 'boom'));
+    notify.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Desmarcar 0001.sql' }));
+    await waitFor(() => expect(notify).toHaveBeenCalledWith('error', 'Não foi possível atualizar a migration', 'boom'));
+  });
+
+  it('reports a rejected mark-all', async () => {
+    api.deployToken.mockResolvedValue({ configured: false, user: null, error: null });
+    api.deployLink.mockResolvedValue(noLink);
+    api.migrations.mockResolvedValue({ present: true, supabaseRef: null, rows: rows.map((r) => ({ ...r, state: 'pending', appliedAt: null, outOfOrder: false })) });
+    api.markMigration.mockRejectedValue(new Error('boom'));
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    render(<DeployTab />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Marcar todas como aplicadas' }));
+    await waitFor(() => expect(notify).toHaveBeenCalledWith('error', 'Não foi possível atualizar a migration', 'boom'));
+  });
+
+  it('shows the error instead of loading forever when deployments fail', async () => {
+    api.deployToken.mockResolvedValue({ configured: true, user: 'n', error: null });
+    api.deployLink.mockResolvedValue(linked);
+    api.deployments.mockRejectedValue(new Error('rede caiu'));
+    api.migrations.mockResolvedValue({ present: false, supabaseRef: null, rows: [] });
+    render(<DeployTab />);
+    expect(await screen.findByText(/rede caiu/)).toBeTruthy();
+    expect(screen.queryByText('Carregando…')).toBeNull();
+  });
+
+  it('shows the error with an invalid token when deployments fail', async () => {
+    api.deployToken.mockResolvedValue({ configured: true, user: null, error: 'Not authorized' });
+    api.deployLink.mockResolvedValue(linked);
+    api.deployments.mockRejectedValue(new Error('rede caiu'));
+    api.migrations.mockResolvedValue({ present: false, supabaseRef: null, rows: [] });
+    render(<DeployTab />);
+    expect(await screen.findByText(/rede caiu/)).toBeTruthy();
   });
 });
 

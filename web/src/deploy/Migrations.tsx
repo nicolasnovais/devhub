@@ -4,6 +4,7 @@ import { api } from '../lib/api.ts';
 import { notify } from '../notify/store.ts';
 import { useDeploy } from './store.ts';
 
+const fail = (e: Error) => notify('error', 'Não foi possível atualizar a migration', e.message);
 const LABEL: Record<MigrationState, string> = { applied: 'aplicada', pending: 'pendente', changed: 'alterada depois de aplicada' };
 
 function Row({ r, projectPath, sqlEditor }: { r: MigrationRow; projectPath: string; sqlEditor: string | null }) {
@@ -12,7 +13,7 @@ function Row({ r, projectPath, sqlEditor }: { r: MigrationRow; projectPath: stri
   const view = () => void api.readFile(r.path).then((f) => setSql(f.content), (e: Error) => notify('error', 'Não foi possível ler a migration', e.message));
   const mark = () => {
     if (!confirm(`Marcar ${r.file} como aplicada? O DEVHUB não roda SQL: faça isso depois de aplicar no SQL Editor.`)) return;
-    void api.markMigration(projectPath, r.file).then(reload);
+    void api.markMigration(projectPath, r.file).then(reload).catch(fail);
   };
   return (
     <li className={`mig mig-${r.state}`}>
@@ -22,7 +23,7 @@ function Row({ r, projectPath, sqlEditor }: { r: MigrationRow; projectPath: stri
       <button className="btn ghost" aria-label={`Ver ${r.file}`} onClick={view}>Ver</button>
       {sqlEditor && <a className="btn ghost" href={sqlEditor} target="_blank" rel="noreferrer">SQL Editor</a>}
       {r.state === 'applied'
-        ? <button className="btn ghost" aria-label={`Desmarcar ${r.file}`} onClick={() => void api.unmarkMigration(projectPath, r.file).then(reload)}>Desmarcar</button>
+        ? <button className="btn ghost" aria-label={`Desmarcar ${r.file}`} onClick={() => void api.unmarkMigration(projectPath, r.file).then(reload).catch(fail)}>Desmarcar</button>
         : <button className="btn" aria-label={`Marcar ${r.file} como aplicada`} onClick={mark}>Marcar</button>}
       {sql !== null && (
         <div className="mig-sql">
@@ -41,7 +42,7 @@ export function Migrations() {
   const sqlEditor = ref ? `https://supabase.com/dashboard/project/${ref}/sql/new` : null;
   const none = migrations.rows.every((r) => r.state === 'pending');
   const markAll = () => {
-    if (confirm('Marcar todas as migrations como aplicadas? Use só para registrar o estado atual do banco.')) void api.markMigration(path).then(reloadMigrations);
+    if (confirm('Marcar todas as migrations como aplicadas? Use só para registrar o estado atual do banco.')) void api.markMigration(path).then(reloadMigrations).catch(fail);
   };
   const saveRef = (value: string) => {
     const v = value.trim() || null;

@@ -17,6 +17,7 @@ type DeployStore = {
   reloadMigrations(): Promise<void>;
 };
 
+const failed = (e: Error): DeploymentsInfo => ({ deployments: [], fetchedAt: null, error: e.message });
 const blank = { path: null, token: null, link: null, info: null, migrations: null, projects: [], suggested: null };
 
 export const useDeploy = create<DeployStore>((set, get) => ({
@@ -28,11 +29,14 @@ export const useDeploy = create<DeployStore>((set, get) => ({
     if (get().path !== path) return;
     set({ token, link, migrations });
     if (!token?.configured || token.error) {
-      if (link?.vercelProjectId) set({ info: await api.deployments(path).catch(() => null) });
+      if (link?.vercelProjectId) {
+        const info = await api.deployments(path).catch(failed);
+        if (get().path === path) set({ info });
+      }
       return;
     }
     if (link?.vercelProjectId) {
-      const info = await api.deployments(path).catch(() => null);
+      const info = await api.deployments(path).catch(failed);
       if (get().path === path) set({ info });
     } else {
       const r = await api.deployProjects(path).catch(() => null);
