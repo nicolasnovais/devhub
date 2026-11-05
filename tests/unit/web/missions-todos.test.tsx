@@ -1,0 +1,74 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const api = vi.hoisted(() => ({ missionTodos: vi.fn(), convertTodo: vi.fn(), dismissTodo: vi.fn(), missions: vi.fn() }));
+vi.mock('../../../web/src/lib/api.ts', async (orig) => ({ ...(await orig<object>()), api }));
+const notify = vi.hoisted(() => vi.fn());
+vi.mock('../../../web/src/notify/store.ts', async (orig) => ({ ...(await orig<object>()), notify }));
+const openFile = vi.hoisted(() => vi.fn());
+vi.mock('../../../web/src/files/open.ts', async (orig) => ({ ...(await orig<object>()), openFile }));
+
+import { useMissions } from '../../../web/src/missions/store.ts';
+import { Todos } from '../../../web/src/missions/Todos.tsx';
+
+const hash = 'a'.repeat(64);
+const list = { todos: [{ hash, file: 'src/a.ts', line: 3, col: 4, text: '// TODO: um' }], truncated: false };
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  api.missions.mockResolvedValue([]);
+  api.missionTodos.mockResolvedValue(list);
+  api.convertTodo.mockResolvedValue({});
+  api.dismissTodo.mockResolvedValue(undefined);
+  useMissions.setState({ project: 'C:/p', showTodos: true });
+});
+afterEach(cleanup);
+
+describe('TODO panel', () => {
+  it('asks for a project first', () => {
+    useMissions.setState({ project: null });
+    render(<Todos />);
+    expect(screen.getByText('Escolha um projeto no filtro.')).toBeTruthy();
+    expect(api.missionTodos).not.toHaveBeenCalled();
+  });
+
+  it('lists by file and opens the line', async () => {
+    render(<Todos />);
+    expect(await screen.findByText('src/a.ts')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '3: // TODO: um' }));
+    expect(openFile).toHaveBeenCalledWith(expect.stringMatching(/src[\\/]a\.ts$/), { line: 3, col: 4 });
+  });
+
+  it('converts and reloads the list', async () => {
+    render(<Todos />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Virar missão' }));
+    await waitFor(() => expect(api.convertTodo).toHaveBeenCalledWith('C:/p', 'src/a.ts', hash));
+    await waitFor(() => expect(api.missionTodos).toHaveBeenCalledTimes(2));
+  });
+
+  it('dismisses and reloads the list', async () => {
+    render(<Todos />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Dispensar' }));
+    await waitFor(() => expect(api.dismissTodo).toHaveBeenCalledWith('C:/p', hash));
+    await waitFor(() => expect(api.missionTodos).toHaveBeenCalledTimes(2));
+  });
+
+  it('reloads and warns when the TODO is gone', async () => {
+    api.convertTodo.mockRejectedValue(new Error('Este TODO mudou.'));
+    render(<Todos />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Virar missão' }));
+    await waitFor(() => expect(notify).toHaveBeenCalledWith('error', 'Não foi possível criar a missão', 'Este TODO mudou.'));
+    await waitFor(() => expect(api.missionTodos).toHaveBeenCalledTimes(2));
+  });
+
+  it('reports truncation and scan errors', async () => {
+    api.missionTodos.mockResolvedValue({ ...list, truncated: true });
+    render(<Todos />);
+    expect(await screen.findByText('Mostrando os 500 primeiros resultados.')).toBeTruthy();
+    cleanup();
+    api.missionTodos.mockRejectedValue(new Error('sem rg'));
+    render(<Todos />);
+    expect(await screen.findByText('sem rg')).toBeTruthy();
+  });
+});

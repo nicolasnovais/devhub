@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../../web/src/lib/api.ts', () => ({ api: { patchProject: vi.fn(async () => ({})), openExternal: vi.fn(async () => {}), removeExtra: vi.fn(async () => {}), createNotification: vi.fn() } }));
+vi.mock('../../../web/src/lib/api.ts', () => ({ api: { missions: vi.fn(async () => []), patchProject: vi.fn(async () => ({})), openExternal: vi.fn(async () => {}), removeExtra: vi.fn(async () => {}), createNotification: vi.fn() } }));
 vi.mock('../../../web/src/terminal/actions.ts', () => ({ runScript: vi.fn(async () => {}), newTerminalTab: vi.fn(async () => {}) }));
 vi.mock('../../../web/src/files/open.ts', () => ({ openFolder: vi.fn() }));
 

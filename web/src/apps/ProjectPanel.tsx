@@ -1,7 +1,10 @@
+import { useEffect } from 'react';
 import { openFolder } from '../files/open.ts';
 import { openGit } from '../git/open.ts';
 import { api } from '../lib/api.ts';
 import { notify } from '../notify/store.ts';
+import { openMissions } from '../missions/open.ts';
+import { useMissions } from '../missions/store.ts';
 import { gitBits, projectPorts, scriptRunning, STACK_LABEL } from '../projects/format.ts';
 import { samePath, useProjects } from '../projects/store.ts';
 import { usePty } from '../pty/store.ts';
@@ -12,6 +15,19 @@ import { useWm } from '../wm/store.ts';
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const attempt = (fn: () => Promise<unknown>, fail: string) => () => void fn().catch((e) => notify('error', fail, errMsg(e)));
+
+function PanelMissions({ path }: { path: string }) {
+  const missions = useMissions((s) => s.missions);
+  useEffect(() => { void useMissions.getState().load(); }, []);
+  const open = missions.filter((m) => samePath(m.projectPath, path) && m.column !== 'done');
+  return (
+    <section data-testid="panel-missions">
+      <h3>Missões · {open.length} abertas</h3>
+      {open.filter((m) => m.column === 'doing').slice(0, 3).map((m) => <p key={m.id} className="sub">M-{m.id} · {m.title}</p>)}
+      <button className="btn ghost" onClick={() => openMissions(path)}>Abrir Missões</button>
+    </section>
+  );
+}
 
 export function ProjectPanelApp({ winId }: { winId: string }) {
   const path = useWm((s) => s.wins[winId]?.props.path as string | undefined);
@@ -60,6 +76,8 @@ export function ProjectPanelApp({ winId }: { winId: string }) {
           {gitBits(p).map((b, i) => <span key={i} className={`gchip ${b.warn ? 'warn' : ''}`}>{b.text}</span>)}
         </div>
       </section>
+
+      <PanelMissions path={p.path} />
 
       {scripts.length > 0 && (
         <section>
