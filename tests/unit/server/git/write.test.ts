@@ -128,7 +128,7 @@ describe('operation block', () => {
   it('refuses commit, switch and branch creation during a merge', async () => {
     writeFileSync(join(r.dir, '.git', 'MERGE_HEAD'), r.sh('rev-parse', 'HEAD'));
     await expect(commit(r.dir, 'm')).rejects.toMatchObject({ kind: 'failed', message: expect.stringContaining('operação em andamento') });
-    await expect(switchBranch(r.dir, 'main')).rejects.toMatchObject({ kind: 'failed' });
-    await expect(createBranch(r.dir, 'zz')).rejects.toMatchObject({ kind: 'failed' });
+    await expect(switchBranch(r.dir, 'main')).rejects.toMatchObject({ kind: 'failed', message: expect.stringContaining('operação em andamento') });
+    await expect(createBranch(r.dir, 'zz')).rejects.toMatchObject({ kind: 'failed', message: expect.stringContaining('operação em andamento') });
   });
 });

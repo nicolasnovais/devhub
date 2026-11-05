@@ -107,13 +107,15 @@ describe('guard hardening', () => {
     expect(execFileSync('git', ['log', '--format=%s', 'main'], { cwd: r.remote, encoding: 'utf8' })).toContain('remote');
   });
 
-  it('classifies production when the remote HEAD is master and origin/HEAD is not cached', async () => {
-    r.sh('push', '-q', 'origin', 'main:master');
-    execFileSync('git', ['symbolic-ref', 'HEAD', 'refs/heads/master'], { cwd: r.remote });
+  it('classifies production from the live remote HEAD when origin/HEAD is not cached', async () => {
+    r.sh('push', '-q', 'origin', 'main:release');
+    execFileSync('git', ['symbolic-ref', 'HEAD', 'refs/heads/release'], { cwd: r.remote });
     r.write('vercel.json', '{}');
+    r.sh('config', 'remote.origin.followRemoteHEAD', 'never');
     r.sh('fetch', '-q');
-    r.sh('switch', '-q', '-c', 'master', '--track', 'origin/master');
-    expect((await pushPreview(r.dir, opts)).guard).toMatchObject({ level: 'production', productionBranch: 'master' });
+    r.sh('switch', '-q', '-c', 'release', '--track', 'origin/release');
+    expect(() => r.sh('symbolic-ref', '-q', 'refs/remotes/origin/HEAD')).toThrow();
+    expect((await pushPreview(r.dir, opts)).guard).toMatchObject({ level: 'production', productionBranch: 'release' });
   });
 
   it('prefers the live remote HEAD over a stale cached origin/HEAD', async () => {
@@ -156,7 +158,7 @@ describe('guard hardening', () => {
 
   it('refuses pull and pushPreview during a merge', async () => {
     writeFileSync(join(r.dir, '.git', 'MERGE_HEAD'), r.sh('rev-parse', 'HEAD'));
-    await expect(pull(r.dir, () => {})).rejects.toMatchObject({ kind: 'failed' });
+    await expect(pull(r.dir, () => {})).rejects.toMatchObject({ kind: 'failed', message: expect.stringContaining('operação em andamento') });
     await expect(pushPreview(r.dir, opts)).rejects.toMatchObject({ kind: 'failed', message: expect.stringContaining('operação em andamento') });
   });
 
