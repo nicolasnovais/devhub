@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GamificationProfile, HeatmapDay } from '../../../shared/types.ts';
 
-const api = vi.hoisted(() => ({ gamificationProfile: vi.fn(), gamificationSync: vi.fn(), shells: vi.fn(async () => []), deployToken: vi.fn(async () => ({})) }));
+const api = vi.hoisted(() => ({ gamificationProfile: vi.fn(), gamificationSync: vi.fn(), shells: vi.fn(async () => []), deployToken: vi.fn(async () => ({})), voiceKey: vi.fn(async () => ({ configured: false })) }));
 vi.mock('../../../web/src/lib/api.ts', async (orig) => ({ ...(await orig<object>()), api }));
 const notify = vi.hoisted(() => vi.fn());
 vi.mock('../../../web/src/notify/store.ts', async (orig) => ({ ...(await orig<object>()), notify }));

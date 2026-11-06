@@ -46,6 +46,7 @@ Para entrar no modo dev, abra `http://localhost:5173/auth?t=<token>` com o token
 
 ## Projetos, terminal e telemetria (E2)
 
+- O **Jarvis** fala com a voz neural da ElevenLabs quando a chave está salva em Configurações > Voz; sem chave, usa a voz do navegador.
 - O app **Claude** roda o Claude Code com o seu login. Leitura é livre; editar arquivos e rodar comandos pede aprovação na tela.
 - O **Jarvis** fica em Configurações → Voz, desligado por padrão. Segure F8 para falar. O áudio vai para os servidores do Google enquanto o microfone está aberto, e a voz nunca aprova ações.
 - O app **Projetos** lista as pastas de `Desktop\Codigos` (ou das pastas definidas em Configurações → Projetos e terminal). Clique abre o espaço do projeto; clique direito fixa, esconde ou abre no VSCode.

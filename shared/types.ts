@@ -196,6 +196,7 @@ export type Settings = {
   gamificationEmails: string[];
   voiceEnabled: boolean;
   voiceSpeak: boolean;
+  voiceId: string;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -216,6 +217,7 @@ export const DEFAULT_SETTINGS: Settings = {
   gamificationEmails: [],
   voiceEnabled: false,
   voiceSpeak: true,
+  voiceId: 'onwK4e9ZLuTAKqWW03F9',
 };
 
 export type Health = { ok: boolean; db: boolean; version: string; uptime: number; dbError?: string; dbPath?: string };

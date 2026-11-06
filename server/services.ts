@@ -47,4 +47,5 @@ export type Services = {
   deploy?: DeployServices;
   gamification?: Engine;
   claude?: ClaudeManager;
+  voice?: { keys: TokenStore; fetch?: typeof fetch };
 };

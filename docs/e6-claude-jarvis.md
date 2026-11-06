@@ -28,4 +28,8 @@ Antes de começar, gere a interface com `npm run build` e reinicie o DEVHUB. O p
 - [ ] Uma ação que pede aprovação faz o Jarvis avisar. Dizer "aprovar" não aprova nada.
 - [ ] "Parar" cala a voz e interrompe o turno.
 - [ ] Desligar "Ler respostas em voz alta" deixa só o texto.
+- [ ] Salvar a chave da ElevenLabs e clicar em Testar voz: a voz nova fala, e a chave não volta para a tela.
+- [ ] Com a chave errada, Testar voz mostra "Chave da ElevenLabs recusada." e o Jarvis usa a voz do navegador.
+- [ ] Dizer "parar" durante a fala corta a voz nova na hora.
+- [ ] Os menus de seleção abrem com fundo escuro e texto legível.
 - [ ] Sem internet, a faixa explica o motivo e o resto do DEVHUB segue normal.

@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { Settings, SystemInfo, WindowRow } from '../shared/types.ts';
 import { registerDeployRoutes } from './deploy/routes.ts';
+import { registerVoiceRoutes } from './voice/routes.ts';
 import { registerClaudeRoutes } from './claude/routes.ts';
 import { registerGamificationRoutes } from './gamification/routes.ts';
 import { registerMissionRoutes } from './missions/routes.ts';
@@ -35,6 +36,7 @@ const settingsSchema = {
     gamificationEmails: { type: 'array', maxItems: 10, items: { type: 'string', minLength: 3, maxLength: 254 } },
     voiceEnabled: { type: 'boolean' },
     voiceSpeak: { type: 'boolean' },
+    voiceId: { type: 'string', pattern: '^[A-Za-z0-9]{8,64}$' },
   },
 } as const;
 
@@ -141,5 +143,6 @@ export function registerRoutes(app: FastifyInstance): void {
     registerMissionRoutes(app, services);
     registerGamificationRoutes(app, services);
     registerClaudeRoutes(app, services);
+    registerVoiceRoutes(app, services);
   }
 }

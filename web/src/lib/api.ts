@@ -114,6 +114,15 @@ export const api = {
   unmarkMigration: (path: string, file: string) => req<void>('DELETE', '/api/deploy/migrations/mark', { path, file }),
   gamificationProfile: () => req<GamificationProfile>('GET', '/api/gamification/profile'),
   gamificationSync: () => req<GamificationProfile>('POST', '/api/gamification/sync'),
+  voiceKey: () => req<{ configured: boolean }>('GET', '/api/voice/key'),
+  voiceSetKey: (key: string) => req<{ configured: boolean }>('PUT', '/api/voice/key', { key }),
+  voiceClearKey: () => req<void>('DELETE', '/api/voice/key'),
+  voiceSpeak: async (text: string, signal?: AbortSignal): Promise<Blob> => {
+    const res = await fetch('/api/voice/speak', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }), signal });
+    if (res.ok) return res.blob();
+    const d = (await res.json().catch(() => null)) as { message?: string } | null;
+    throw new ApiError(res.status, d?.message ?? res.statusText, d);
+  },
   claudeChats: () => req<ClaudeChat[]>('GET', '/api/claude/chats'),
   claudeChat: (id: string) => req<ClaudeChatDetail>('GET', `/api/claude/chats/${id}`),
   claudeCreate: (projectPath: string) => req<ClaudeChat>('POST', '/api/claude/chats', { projectPath }),

@@ -155,6 +155,10 @@ F8 fica fora de conflito com terminal e editor; Ctrl+Espaço pertence ao autocom
 
 Comandos reutilizam as ações do Ctrl+K quando elas existem. Nome aproximado usa normalização sem acento; se dois projetos empatarem, o Jarvis pede para repetir.
 
+### 5.2.1 Voz neural
+
+A pedido do usuário depois do primeiro teste real, o Jarvis fala pela ElevenLabs (`eleven_multilingual_v2`). `POST /api/voice/speak` chama a API no servidor; a chave fica cifrada com DPAPI em `data/elevenlabs-key.bin` e nunca chega ao navegador. Sem chave ou com falha, o Jarvis usa a voz do navegador. O texto falado vai para a ElevenLabs.
+
 ### 5.3 Privacidade e segurança
 
 - O microfone só abre enquanto F8 está pressionada ou depois do clique. O reconhecimento encerra sozinho após 30 s.

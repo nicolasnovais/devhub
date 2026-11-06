@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../web/src/lib/api.ts', () => ({
-  api: { shells: vi.fn(async () => [{ id: 'powershell', label: 'Windows PowerShell' }, { id: 'gitbash', label: 'Git Bash' }]), putSettings: vi.fn(async (p: object) => ({ ...DEFAULT_SETTINGS, ...p })), createNotification: vi.fn(), deployToken: vi.fn(async () => ({ configured: false, user: null, error: null })) },
+  api: { voiceKey: vi.fn(async () => ({ configured: false })), shells: vi.fn(async () => [{ id: 'powershell', label: 'Windows PowerShell' }, { id: 'gitbash', label: 'Git Bash' }]), putSettings: vi.fn(async (p: object) => ({ ...DEFAULT_SETTINGS, ...p })), createNotification: vi.fn(), deployToken: vi.fn(async () => ({ configured: false, user: null, error: null })) },
 }));
 
 import { DEFAULT_SETTINGS } from '../../../shared/types.ts';

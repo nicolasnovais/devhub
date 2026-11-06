@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { KeepAwakeMode, Quality, ShellId, ShellOption } from '../../../shared/types.ts';
 import { TokenSettings } from '../deploy/TokenSettings.tsx';
 import { useFiles } from '../files/store.ts';
+import { VoiceKey } from '../jarvis/VoiceKey.tsx';
 import { api } from '../lib/api.ts';
 import { notify } from '../notify/store.ts';
 import { useSettings } from '../settings/store.ts';
@@ -159,6 +160,7 @@ export function SettingsApp(_props: { winId?: string }) {
         <label className="row"><input type="checkbox" checked={settings.voiceEnabled} onChange={(e) => update({ voiceEnabled: e.target.checked })} /> Ligar o Jarvis (segure F8 para falar)</label>
         <label className="row"><input type="checkbox" checked={settings.voiceSpeak} disabled={!settings.voiceEnabled} onChange={(e) => update({ voiceSpeak: e.target.checked })} /> Ler respostas em voz alta</label>
         <p className="sub">O áudio vai para os servidores do Google enquanto o microfone está aberto.</p>
+        <VoiceKey />
       </section>
 
       <section>

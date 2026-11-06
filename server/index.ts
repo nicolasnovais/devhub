@@ -173,6 +173,7 @@ if (db) {
   let lastRoots = JSON.stringify(effectiveRoots(settings()));
   let lastFileRoots = JSON.stringify(settings().fileRoots);
   services = {
+    voice: { keys: createTokenStore({ file: join(dataDir, 'elevenlabs-key.bin') }) },
     projects: reg,
     settings,
     openExternal: createOpener(),

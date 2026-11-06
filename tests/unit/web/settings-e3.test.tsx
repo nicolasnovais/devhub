@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../web/src/lib/api.ts', () => ({
   api: {
+    voiceKey: vi.fn(async () => ({ configured: false })),
     shells: vi.fn(async () => []),
     deployToken: vi.fn(async () => ({ configured: false, user: null, error: null })),
     putSettings: vi.fn(async (p: object) => ({ ...DEFAULT_SETTINGS, ...p })),

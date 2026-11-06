@@ -10,6 +10,9 @@
 html, body, #root { height: 100%; }
 body { background: var(--bg); color: var(--txt); font: 13px/1.5 var(--mono); overflow: hidden; -webkit-font-smoothing: antialiased; }
 button, input, select { font: inherit; color: inherit; }
+select { color-scheme: dark; }
+option { color: var(--txt); background: #0e0a0e; }
+option:checked { color: #000; background: var(--y); }
 button { background: none; border: 0; cursor: pointer; }
 :focus-visible { outline: 2px solid var(--y); outline-offset: 2px; }
 h1, h2, h3 { font-family: var(--head); font-weight: 600; }
