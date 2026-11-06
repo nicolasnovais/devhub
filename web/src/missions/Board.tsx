@@ -1,5 +1,7 @@
 import { useState, type DragEvent } from 'react';
 import type { Mission, MissionColumn } from '../../../shared/types.ts';
+import { HpBar } from '../profile/BossesTab.tsx';
+import { useProfile } from '../profile/store.ts';
 import { useProjects } from '../projects/store.ts';
 import { COLUMNS, DIFFICULTIES, isOverdue, label, PRIORITIES, projectLabel, projectOf, todayLocal, visibleMissions } from './format.ts';
 import { useMissions } from './store.ts';
@@ -15,6 +17,7 @@ const half = (e: DragEvent<HTMLElement>): 'before' | 'after' => {
 function Card({ m, next }: { m: Mission; next: number | null }) {
   const [over, setOver] = useState<'before' | 'after' | null>(null);
   const projects = useProjects((s) => s.projects);
+  const boss = useProfile((s) => s.profile?.bosses.find((b) => b.missionId === m.id));
   const { move, set } = useMissions.getState();
   const name = projectLabel(m, projects);
   const late = isOverdue(m, todayLocal());
@@ -48,6 +51,7 @@ function Card({ m, next }: { m: Mission; next: number | null }) {
         {m.dueDate && <span className={`tag ${late ? 'late' : ''}`}>{m.dueDate}</span>}
         {m.subtasks.length > 0 && <span className="tag">{done}/{m.subtasks.length}</span>}
       </div>
+      {boss && <HpBar hp={boss.hp} maxHp={boss.maxHp} label={`HP de M-${m.id}`} />}
       <select aria-label={`Mover M-${m.id} para`} value={m.column} onChange={(e) => void move(m.id, e.target.value as MissionColumn, null)}>
         {COLUMNS.map(([id, text]) => <option key={id} value={id}>{text}</option>)}
       </select>

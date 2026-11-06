@@ -18,6 +18,10 @@ import { describeDay } from '../../../web/src/profile/Heatmap.tsx';
 import { LevelChip } from '../../../web/src/profile/LevelChip.tsx';
 import { useProfile } from '../../../web/src/profile/store.ts';
 import { useSettings } from '../../../web/src/settings/store.ts';
+import { useScene } from '../../../web/src/scene/store.ts';
+import { CORE_STAGES } from '../../../web/src/scene/stages.ts';
+import { Board } from '../../../web/src/missions/Board.tsx';
+import { useMissions } from '../../../web/src/missions/store.ts';
 
 const days = (n: number): HeatmapDay[] =>
   Array.from({ length: n }, (_, i) => {
@@ -26,6 +30,7 @@ const days = (n: number): HeatmapDay[] =>
   });
 
 const mk = (o: Partial<GamificationProfile> = {}): GamificationProfile => ({
+  rankIndex: 0, quests: [], bosses: [], skills: [],
   xp: 130, level: 3, rank: 'Aprendiz', levelStartXp: 100, nextLevelXp: 200, streak: 4, bestStreak: 9,
   heatmap: days(365),
   recent: [
@@ -74,6 +79,7 @@ describe('Perfil', () => {
 
   it('shows achievement progress and unlock date', async () => {
     render(<ProfileApp winId="w" />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Conquistas' }));
     expect(await screen.findByText('37/100')).toBeTruthy();
     expect(screen.getByText(/Desbloqueada em/)).toBeTruthy();
   });
@@ -231,5 +237,119 @@ describe('Settings emails', () => {
     fireEvent.blur(box);
     expect(update).not.toHaveBeenCalled();
     expect(notify).toHaveBeenCalledWith('error', 'Muitos emails', 'Use no máximo 10 emails.');
+  });
+});
+
+describe('Perfil tabs', () => {
+  const tab = (name: string) => screen.findByRole('tab', { name });
+  const quest = { id: 'q', period: 'day' as const, title: 'Faça 3 commits', progress: 1, target: 3, xp: 25, endsOn: '2026-11-06', completedAt: null };
+  const bossView = { missionId: 7, title: 'Refatorar tudo', projectPath: null, hp: 0, maxHp: 125, vulnerable: true };
+  const skill = { id: 'docs', name: 'Docs', points: 12, tier: 1, tierName: 'Primeira Nota', nextAt: 50, tiers: ['Primeira Nota', 'Escriba', 'Cronista', 'Bibliotecário', 'Lenda'] };
+
+  const open = async (o: Partial<GamificationProfile>) => {
+    api.gamificationProfile.mockResolvedValue(mk(o));
+    render(<ProfileApp winId="w" />);
+    await screen.findByRole('tablist');
+  };
+
+  it('keeps Sincronizar in the header', async () => {
+    await open({});
+    expect(screen.getByRole('button', { name: 'Sincronizar' }).closest('header')).not.toBeNull();
+  });
+
+  it('moves between tabs with the arrow keys', async () => {
+    await open({});
+    const first = await tab('Resumo');
+    first.focus();
+    fireEvent.keyDown(first, { key: 'ArrowRight' });
+    expect((await tab('Quests')).getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(await tab('Quests'));
+    fireEvent.keyDown(await tab('Quests'), { key: 'ArrowLeft' });
+    fireEvent.keyDown(await tab('Resumo'), { key: 'ArrowLeft' });
+    expect((await tab('Conquistas')).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('shows quest progress and XP', async () => {
+    await open({ quests: [quest] });
+    fireEvent.click(await tab('Quests'));
+    expect(screen.getByText('Faça 3 commits')).toBeTruthy();
+    expect(screen.getByText('1/3')).toBeTruthy();
+    expect(screen.getByText('+25 XP')).toBeTruthy();
+  });
+
+  it('shows boss HP and the vulnerable state', async () => {
+    await open({ bosses: [bossView] });
+    fireEvent.click(await tab('Chefes'));
+    expect(screen.getByText('Refatorar tudo')).toBeTruthy();
+    expect(screen.getByText('Vulnerável')).toBeTruthy();
+    expect(screen.getByText('0/125 HP')).toBeTruthy();
+  });
+
+  it('shows skills with the distance to the next tier', async () => {
+    await open({ skills: [skill] });
+    fireEvent.click(await tab('Skills'));
+    expect(screen.getByText('Docs')).toBeTruthy();
+    expect(screen.getByText('12 pontos · faltam 38')).toBeTruthy();
+  });
+
+  it('labels quest and boss events', async () => {
+    await open({ recent: [{ id: 1, kind: 'quest', tag: 'day', label: 'q', projectPath: null, occurredAt: 1, amount: 25 }, { id: 2, kind: 'boss', tag: null, label: 'b', projectPath: null, occurredAt: 1, amount: 100 }] });
+    expect(screen.getByText('Quest')).toBeTruthy();
+    expect(screen.getByText('Chefe')).toBeTruthy();
+  });
+});
+
+describe('boss HP on the board', () => {
+  const mission = { id: 7, title: 'Chefe', description: '', column: 'todo', position: 0, priority: 'medium', difficulty: 'boss', dueDate: null, projectPath: null, docPath: null, sourceHash: null, createdAt: 1, updatedAt: 1, doneAt: null, archivedAt: null, subtasks: [] };
+  it('shows HP only when the profile knows the boss', () => {
+    useMissions.setState({ missions: [mission] } as never);
+    useProfile.setState({ profile: null });
+    const a = render(<Board />);
+    expect(screen.queryByText('100/125 HP')).toBeNull();
+    a.unmount();
+    useProfile.setState({ profile: mk({ bosses: [{ missionId: 7, title: 'Chefe', projectPath: null, hp: 100, maxHp: 125, vulnerable: false }] }) });
+    render(<Board />);
+    expect(screen.getByText('100/125 HP')).toBeTruthy();
+  });
+});
+
+describe('core stage', () => {
+  beforeEach(() => {
+    useProfile.setState({ profile: null });
+    useScene.setState({ stage: 0, rankUps: 0, pulses: 0 });
+  });
+  const load = async (o: Partial<GamificationProfile>) => {
+    api.gamificationProfile.mockResolvedValue(mk(o));
+    await useProfile.getState().load();
+  };
+
+  it('has eight stages that never shrink', () => {
+    expect(CORE_STAGES).toHaveLength(8);
+    expect(CORE_STAGES[0]).toMatchObject({ rings: 3, lit: 60, light: 5 });
+    expect(CORE_STAGES[7]).toMatchObject({ rings: 6, lit: 760, light: 10, crown: true });
+    for (let i = 1; i < 8; i++) {
+      expect(CORE_STAGES[i].rings).toBeGreaterThanOrEqual(CORE_STAGES[i - 1].rings);
+      expect(CORE_STAGES[i].lit).toBeGreaterThan(CORE_STAGES[i - 1].lit);
+      expect(CORE_STAGES[i].light).toBeGreaterThan(CORE_STAGES[i - 1].light);
+    }
+  });
+
+  it('applies the stage on the first load without celebrating', async () => {
+    await load({ rankIndex: 4 });
+    expect(useScene.getState()).toMatchObject({ stage: 4, rankUps: 0, pulses: 0 });
+  });
+
+  it('celebrates a rank rise', async () => {
+    await load({ rankIndex: 1 });
+    await load({ rankIndex: 2, xp: 900 });
+    expect(useScene.getState()).toMatchObject({ stage: 2, rankUps: 1 });
+  });
+
+  it('pulses on XP without a rise and stays quiet otherwise', async () => {
+    await load({ xp: 100 });
+    await load({ xp: 110 });
+    expect(useScene.getState().pulses).toBe(1);
+    await load({ xp: 110 });
+    expect(useScene.getState()).toMatchObject({ pulses: 1, rankUps: 0 });
   });
 });

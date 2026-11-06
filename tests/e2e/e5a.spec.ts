@@ -31,6 +31,7 @@ test('a new commit becomes XP and unlocks the first achievement', async ({ page 
   const row = w.locator('.xp-list li').filter({ hasText: subject });
   await expect(row).toBeVisible();
   await expect(row).toContainText(/\+10 XP|teto diário/);
+  await w.getByRole('tab', { name: 'Conquistas' }).click();
   await expect(w.locator('.ach.on').filter({ hasText: 'Primeiro Commit' })).toBeVisible();
 });
 

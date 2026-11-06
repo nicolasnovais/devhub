@@ -66,6 +66,7 @@ export function SceneHost() {
             return;
           }
           const s = new CoreScene(canvas.current);
+          s.setStage(useScene.getState().stage);
           scene.current = s;
           s.setReducedMotion(reducedMotionNow());
           s.setCamera(cameraForIndex(useScene.getState().cameraIndex));
@@ -125,6 +126,8 @@ export function SceneHost() {
       useScene.subscribe((st, prev) => {
         if (st.cameraIndex !== prev.cameraIndex) scene.current?.setCamera(cameraForIndex(st.cameraIndex));
         if (st.pulses !== prev.pulses) scene.current?.pulse();
+        if (st.rankUps !== prev.rankUps) scene.current?.rankUp(st.stage);
+        else if (st.stage !== prev.stage) scene.current?.setStage(st.stage);
       }),
     [],
   );

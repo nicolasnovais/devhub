@@ -8,6 +8,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { BOOT_CAMERA, type CamPreset } from './camera.ts';
+import { CORE_STAGES } from './stages.ts';
 
 const YEL = new THREE.Color(0xfcee0a);
 const CYAN = new THREE.Color(0x00e5f5);
@@ -19,6 +20,8 @@ const metal = (color: number, roughness = 0.28) =>
 const emissive = (c: THREE.Color, k = 2) => new THREE.MeshStandardMaterial({ color: 0x000000, emissive: c, emissiveIntensity: k });
 
 type Rain = { mesh: THREE.Mesh; step: () => void };
+
+const RANK_UP_SECONDS = 3;
 
 export class CoreScene {
   #renderer: THREE.WebGLRenderer;
@@ -51,6 +54,13 @@ export class CoreScene {
   #paused = false;
   #reduced = false;
   #pulse = 0;
+  #stage = CORE_STAGES[0];
+  #celebrate = 0;
+  /** The ring that grows in during a rank rise. */
+  #newRing: THREE.Group | null = null;
+  #strip!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+  #strip2!: THREE.Mesh;
+  #crown!: THREE.Mesh;
   #rainAcc = 0;
   #frames = 0;
   #firstFrame: (() => void) | null = null;
@@ -144,6 +154,19 @@ export class CoreScene {
     strip.rotation.x = Math.PI / 2;
     strip.position.y = -1.72;
     s.add(strip);
+    this.#strip = strip;
+    const strip2 = new THREE.Mesh(new THREE.TorusGeometry(1.82, 0.012, 8, 128), emissive(CYAN, 1.6));
+    strip2.rotation.x = Math.PI / 2;
+    strip2.position.y = -1.86;
+    strip2.visible = false;
+    s.add(strip2);
+    this.#strip2 = strip2;
+    const crown = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.03, 12, 96), emissive(YEL, 2.2));
+    crown.rotation.x = Math.PI / 2;
+    crown.position.y = 1.72;
+    crown.visible = false;
+    s.add(crown);
+    this.#crown = crown;
     for (let i = 0; i < 3; i++) {
       const a = (i / 3) * Math.PI * 2;
       const strut = new THREE.Mesh(new RoundedBoxGeometry(0.12, 1.4, 0.22, 3, 0.03), metal(0x423a3d, 0.35));
@@ -155,13 +178,15 @@ export class CoreScene {
     const gyro = new THREE.Group();
     gyro.position.y = 0.25;
     s.add(gyro);
-    [1.45, 1.75, 2.05].forEach((radius, i) => {
+    // Inserted between the first three: a ring wider than 2.2 would cut the floor.
+    [1.45, 1.75, 2.05, 1.6, 1.9, 2.2].forEach((radius, i) => {
       const g = new THREE.Group();
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.055 + i * 0.01, 24, 160), metal(0x8a8285, 0.22));
+      const tube = 0.055 + (i % 3) * 0.01;
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, tube, 24, 160), metal(0x8a8285, 0.22));
       ring.castShadow = true;
       g.add(ring);
       for (let k = 0; k < 6; k++) {
-        const seam = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.062 + i * 0.01, 6, 24, Math.PI / 9), emissive(YEL, 1.3));
+        const seam = new THREE.Mesh(new THREE.TorusGeometry(radius, tube + 0.007, 6, 24, Math.PI / 9), emissive(YEL, 1.3));
         seam.rotation.z = (k / 6) * Math.PI * 2;
         seam.scale.z = 0.4;
         g.add(seam);
@@ -173,7 +198,8 @@ export class CoreScene {
         g.add(knuckle);
       }
       g.rotation.x = i * 0.9;
-      g.userData.speed = [0.3, -0.2, 0.14][i];
+      g.userData.speed = [0.3, -0.2, 0.14, -0.26, 0.18, -0.11][i];
+      g.visible = i < CORE_STAGES[0].rings;
       gyro.add(g);
       this.#rings.push(g);
     });
@@ -187,7 +213,7 @@ export class CoreScene {
 
   #buildCells(): THREE.InstancedMesh {
     const CELLS = 900;
-    const LIT = 160;
+    const LIT = CORE_STAGES.at(-1)!.lit;
     const cells = new THREE.InstancedMesh(new THREE.BoxGeometry(0.075, 0.075, 0.075), metal(0x5d5558, 0.35), CELLS);
     const lit = new THREE.InstancedMesh(new THREE.BoxGeometry(0.05, 0.05, 0.05), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), LIT);
     const dummy = new THREE.Object3D();
@@ -210,6 +236,7 @@ export class CoreScene {
       lit.setMatrixAt(i, dummy.matrix);
       lit.setColorAt(i, this.#col.copy(i % 4 ? CYAN : RED).multiplyScalar(Math.random()));
     }
+    lit.count = CORE_STAGES[0].lit;
     cells.castShadow = true;
     this.#sphere.position.y = 0.25;
     this.#sphere.add(cells, lit);
@@ -288,11 +315,16 @@ export class CoreScene {
     });
     this.#sphere.rotation.y += dt * (0.18 + this.#pulse * 2);
     if (Math.random() < 0.5) {
-      const i = (Math.random() * 160) | 0;
+      const i = (Math.random() * this.#lit.count) | 0;
       this.#lit.setColorAt(i, this.#col.copy(i % 4 ? CYAN : RED).multiplyScalar(Math.random() * 1.4));
       this.#lit.instanceColor!.needsUpdate = true;
     }
-    this.#coreLight.intensity = 5 + Math.sin(t * 2) * 1.2 + this.#pulse * 14;
+    if (this.#celebrate > 0) {
+      this.#celebrate = Math.max(0, this.#celebrate - dt);
+      this.#pulse = 1;
+      if (this.#newRing) this.#newRing.scale.setScalar(1 - this.#celebrate / RANK_UP_SECONDS);
+    }
+    this.#coreLight.intensity = this.#stage.light + Math.sin(t * 2) * 1.2 + this.#pulse * 14;
     this.#pulse = Math.max(0, this.#pulse - dt * 1.4);
     this.#modules.forEach((m, i) => {
       if (m.userData.on) m.material.emissiveIntensity = 1.6 + Math.sin(t * 6 + i) * 0.6;
@@ -376,6 +408,33 @@ export class CoreScene {
 
   pulse() {
     this.#pulse = 1;
+  }
+
+  setStage(n: number) {
+    const stage = CORE_STAGES[n] ?? CORE_STAGES[0];
+    this.#stage = stage;
+    this.#rings.forEach((g, i) => {
+      g.visible = i < stage.rings;
+      g.scale.setScalar(1);
+    });
+    this.#lit.count = stage.lit;
+    this.#strip.material.emissive.set(stage.cyanStrip ? CYAN : YEL);
+    this.#strip2.visible = stage.secondStrip;
+    this.#crown.visible = stage.crown;
+    this.#celebrate = 0;
+    this.#newRing = null;
+  }
+
+  /** Applies the stage and, unless motion is reduced, celebrates for three seconds. */
+  rankUp(n: number) {
+    const before = this.#stage.rings;
+    this.setStage(n);
+    if (this.#reduced) return;
+    this.#celebrate = RANK_UP_SECONDS;
+    if (this.#stage.rings > before) {
+      this.#newRing = this.#rings[this.#stage.rings - 1];
+      this.#newRing.scale.setScalar(0.001);
+    }
   }
 
   /** Uncapped fps sample; resolves null (discard) if hidden, paused or disposed meanwhile. */
