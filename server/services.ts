@@ -1,4 +1,5 @@
 import type { Settings } from '../shared/types.ts';
+import type { ClaudeManager } from './claude/manager.ts';
 import type { FilesService } from './files/service.ts';
 import type { Trash } from './files/trash.ts';
 import type { Poller } from './deploy/poller.ts';
@@ -45,4 +46,5 @@ export type Services = {
   git?: GitService;
   deploy?: DeployServices;
   gamification?: Engine;
+  claude?: ClaudeManager;
 };

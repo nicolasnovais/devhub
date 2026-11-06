@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { Settings, SystemInfo, WindowRow } from '../shared/types.ts';
 import { registerDeployRoutes } from './deploy/routes.ts';
+import { registerClaudeRoutes } from './claude/routes.ts';
 import { registerGamificationRoutes } from './gamification/routes.ts';
 import { registerMissionRoutes } from './missions/routes.ts';
 import { registerFileRoutes } from './files/routes.ts';
@@ -139,5 +140,6 @@ export function registerRoutes(app: FastifyInstance): void {
     registerDeployRoutes(app, services); // always: its hook answers 503 when the module is unavailable
     registerMissionRoutes(app, services);
     registerGamificationRoutes(app, services);
+    registerClaudeRoutes(app, services);
   }
 }

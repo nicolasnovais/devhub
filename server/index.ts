@@ -12,6 +12,8 @@ import { createTrash } from './files/trash.ts';
 import { createPoller } from './deploy/poller.ts';
 import { createTokenStore } from './deploy/secrets.ts';
 import { createVercel } from './deploy/vercel.ts';
+import { fakeQuery } from './claude/fake.ts';
+import { createClaudeManager, type ClaudeQuery } from './claude/manager.ts';
 import { deploymentsOf } from './gamification/deploys.ts';
 import { createEngine } from './gamification/engine.ts';
 import { readCommits } from './gamification/scan.ts';
@@ -156,6 +158,18 @@ if (db) {
     readCommits,
   });
   stops.push(gamification.start());
+  // The SDK is big and loads on the first message, so a broken install cannot stop the server.
+  const realQuery: ClaudeQuery = async function* (a) {
+    const { query } = await import('@anthropic-ai/claude-agent-sdk');
+    yield* query(a as never);
+  };
+  const claude = createClaudeManager({
+    db: store,
+    query: process.env.DEVHUB_CLAUDE_FAKE === '1' ? fakeQuery : realQuery,
+    emit: bus.emit,
+    notify: (title, body) => bus.emit({ type: 'notification', data: repo.createNotification(store, { kind: 'warn', title, body }) }),
+  });
+  stops.push(() => claude.stopAll());
   let lastRoots = JSON.stringify(effectiveRoots(settings()));
   let lastFileRoots = JSON.stringify(settings().fileRoots);
   services = {
@@ -181,6 +195,7 @@ if (db) {
     git: gitSvc,
     deploy,
     gamification,
+    claude,
   };
 }
 
