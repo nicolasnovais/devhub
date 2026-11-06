@@ -174,7 +174,8 @@ export type WsEvent =
   | { type: 'git:progress'; data: { path: string; op: 'push' | 'pull' | 'fetch'; line: string } }
   | { type: 'deploy:updated'; data: { path: string } }
   | { type: 'missions:updated'; data: Record<string, never> }
-  | { type: 'gamification:updated'; data: Record<string, never> };
+  | { type: 'gamification:updated'; data: Record<string, never> }
+  | { type: 'claude:event'; data: ClaudeEvent };
 
 export type Quality = 'auto' | 'full' | 'eco' | 'off';
 export type Settings = {
@@ -193,6 +194,8 @@ export type Settings = {
   editorWrap: boolean;
   editorTabSize: 2 | 4 | 8;
   gamificationEmails: string[];
+  voiceEnabled: boolean;
+  voiceSpeak: boolean;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -211,6 +214,8 @@ export const DEFAULT_SETTINGS: Settings = {
   editorWrap: false,
   editorTabSize: 2,
   gamificationEmails: [],
+  voiceEnabled: false,
+  voiceSpeak: true,
 };
 
 export type Health = { ok: boolean; db: boolean; version: string; uptime: number; dbError?: string; dbPath?: string };
@@ -322,3 +327,17 @@ export type GamificationProfile = {
   startedAt: number | null; lastScanAt: number | null; emailsConfigured: number;
   scanErrors: { project: string; message: string }[];
 };
+
+export type ClaudeState = 'idle' | 'running' | 'waiting';
+export type ClaudeChat = { id: string; title: string; projectPath: string; createdAt: number; updatedAt: number; state: ClaudeState };
+export type ClaudeMessage = { id: number; kind: 'user' | 'assistant' | 'tool' | 'error'; body: string; at: number };
+/** The JSON held in the body of a `tool` message. */
+export type ClaudeTool = { tool: string; summary: string; result: 'auto' | 'approved' | 'denied' };
+export type ClaudeApproval = { requestId: string; tool: string; summary: string; detail: string; allowChat: boolean };
+export type ClaudeDecision = 'once' | 'chat' | 'deny';
+export type ClaudeChatDetail = { chat: ClaudeChat; messages: ClaudeMessage[]; approval: ClaudeApproval | null; partial: string };
+export type ClaudeEvent =
+  | { chatId: string; type: 'delta'; text: string }
+  | { chatId: string; type: 'message'; message: ClaudeMessage }
+  | { chatId: string; type: 'approval'; approval: ClaudeApproval | null }
+  | { chatId: string; type: 'state'; state: ClaudeState };

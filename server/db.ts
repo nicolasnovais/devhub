@@ -152,6 +152,22 @@ const MIGRATIONS: string[] = [
      PRIMARY KEY (period_key, quest_id)
    );
    CREATE TABLE skill_tiers (skill TEXT PRIMARY KEY, tier INTEGER NOT NULL);`,
+  `CREATE TABLE claude_chats (
+     id TEXT PRIMARY KEY,
+     title TEXT NOT NULL,
+     project_path TEXT NOT NULL,
+     sdk_session_id TEXT,
+     created_at INTEGER NOT NULL,
+     updated_at INTEGER NOT NULL
+   );
+   CREATE TABLE claude_messages (
+     id INTEGER PRIMARY KEY AUTOINCREMENT,
+     chat_id TEXT NOT NULL REFERENCES claude_chats (id) ON DELETE CASCADE,
+     kind TEXT NOT NULL CHECK (kind IN ('user', 'assistant', 'tool', 'error')),
+     body TEXT NOT NULL,
+     at INTEGER NOT NULL
+   );
+   CREATE INDEX claude_messages_chat ON claude_messages (chat_id, id);`,
 ];
 
 export function openDb(file: string): Db {

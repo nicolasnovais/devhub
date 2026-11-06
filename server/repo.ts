@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { DEFAULT_SETTINGS, type DeployLink, type DraftMeta, type Disk, type FileDraft, type Mission, type MissionColumn, type MissionCreate, type MissionDifficulty, type MissionPatch, type MissionPriority, type MissionSubtask, type Notification, type NotificationKind, type RecentFile, type Sample, type Settings, type WindowRow, type Workspace, type XpEvent } from '../shared/types.ts';
+import { DEFAULT_SETTINGS, type DeployLink, type DraftMeta, type Disk, type FileDraft, type Mission, type MissionColumn, type MissionCreate, type MissionDifficulty, type MissionPatch, type MissionPriority, type MissionSubtask, type Notification, type NotificationKind, type RecentFile, type Sample, type Settings, type ClaudeMessage, type WindowRow, type Workspace, type XpEvent } from '../shared/types.ts';
 import type { ActivityKind, QuestMetric, QuestPeriod, XpKind } from '../shared/gamification.ts';
 import type { Db } from './db.ts';
 import { sep } from 'node:path';
@@ -441,3 +441,27 @@ export const skillTiers = (db: Db): Record<string, number> =>
   Object.fromEntries((db.prepare('SELECT skill, tier FROM skill_tiers').all() as { skill: string; tier: number }[]).map((r) => [r.skill, r.tier]));
 export const setSkillTier = (db: Db, skill: string, tier: number): void =>
   void db.prepare('INSERT INTO skill_tiers (skill, tier) VALUES (?, ?) ON CONFLICT (skill) DO UPDATE SET tier = excluded.tier').run(skill, tier);
+
+export type ClaudeChatRow = { id: string; title: string; projectPath: string; sdkSessionId: string | null; createdAt: number; updatedAt: number };
+type ClaudeChatDb = { id: string; title: string; project_path: string; sdk_session_id: string | null; created_at: number; updated_at: number };
+const toClaudeChat = (r: ClaudeChatDb): ClaudeChatRow => ({ id: r.id, title: r.title, projectPath: r.project_path, sdkSessionId: r.sdk_session_id, createdAt: r.created_at, updatedAt: r.updated_at });
+
+export function createClaudeChat(db: Db, projectPath: string, now = Date.now()): ClaudeChatRow {
+  const id = randomUUID();
+  db.prepare('INSERT INTO claude_chats (id, title, project_path, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').run(id, 'Nova conversa', projectPath, now, now);
+  return getClaudeChat(db, id)!;
+}
+export const listClaudeChats = (db: Db): ClaudeChatRow[] => (db.prepare('SELECT * FROM claude_chats ORDER BY updated_at DESC, id').all() as ClaudeChatDb[]).map(toClaudeChat);
+export function getClaudeChat(db: Db, id: string): ClaudeChatRow | null {
+  const r = db.prepare('SELECT * FROM claude_chats WHERE id = ?').get(id) as ClaudeChatDb | undefined;
+  return r ? toClaudeChat(r) : null;
+}
+export const setClaudeSession = (db: Db, id: string, sessionId: string): void => void db.prepare('UPDATE claude_chats SET sdk_session_id = ? WHERE id = ?').run(sessionId, id);
+export const setClaudeTitle = (db: Db, id: string, title: string): void => void db.prepare('UPDATE claude_chats SET title = ? WHERE id = ?').run(title, id);
+export const deleteClaudeChat = (db: Db, id: string): boolean => Number(db.prepare('DELETE FROM claude_chats WHERE id = ?').run(id).changes) > 0;
+export function addClaudeMessage(db: Db, chatId: string, kind: ClaudeMessage['kind'], body: string, now = Date.now()): ClaudeMessage {
+  const r = db.prepare('INSERT INTO claude_messages (chat_id, kind, body, at) VALUES (?, ?, ?, ?)').run(chatId, kind, body, now);
+  db.prepare('UPDATE claude_chats SET updated_at = ? WHERE id = ?').run(now, chatId);
+  return { id: Number(r.lastInsertRowid), kind, body, at: now };
+}
+export const listClaudeMessages = (db: Db, chatId: string): ClaudeMessage[] => db.prepare('SELECT id, kind, body, at FROM claude_messages WHERE chat_id = ? ORDER BY id').all(chatId) as ClaudeMessage[];

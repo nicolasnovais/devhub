@@ -32,6 +32,8 @@ const settingsSchema = {
     editorWrap: { type: 'boolean' },
     editorTabSize: { enum: [2, 4, 8] },
     gamificationEmails: { type: 'array', maxItems: 10, items: { type: 'string', minLength: 3, maxLength: 254 } },
+    voiceEnabled: { type: 'boolean' },
+    voiceSpeak: { type: 'boolean' },
   },
 } as const;
 
