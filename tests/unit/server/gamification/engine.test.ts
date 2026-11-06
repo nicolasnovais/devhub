@@ -8,15 +8,16 @@ import { GitError } from '../../../../server/git/run.ts';
 import type { ScannedCommit } from '../../../../server/gamification/scan.ts';
 import { openDb, type Db } from '../../../../server/db.ts';
 import * as repo from '../../../../server/repo.ts';
-import { ACHIEVEMENTS, localDay } from '../../../../shared/gamification.ts';
-import { DEFAULT_SETTINGS, type Deployment, type MissionDifficulty, type Project, type WsEvent } from '../../../../shared/types.ts';
+import { ACHIEVEMENTS, localDay, type QuestDef } from '../../../../shared/gamification.ts';
+import { QUEST_POOLS, type QuestPools } from '../../../../server/gamification/progress.ts';
+import { DEFAULT_SETTINGS, type Deployment, type MissionCreate, type MissionDifficulty, type Project, type WsEvent } from '../../../../shared/types.ts';
 
 const DAY = 86_400_000;
 const NOW = new Date(2026, 10, 5, 12, 0, 0).getTime();
 const proj = (name: string, o: Partial<Project> = {}): Project => ({ path: `C:/p/${name}`, name, stack: 'node', tags: [], hasGit: true, isProject: true, scripts: {}, readme: '', hidden: false, pinned: false, extra: false, missing: false, workspaceId: null, git: null, gitError: null, ...o }) as Project;
 const dep = (id: string, o: Partial<Deployment> = {}): Deployment => ({ id, url: `https://${id}.app`, state: 'READY', production: true, branch: 'main', sha: null, message: `deploy ${id}`, createdAt: NOW + 1000, readyAt: NOW + 2000, ...o });
 
-type Setup = { bus?: ReturnType<typeof createBus>; notify?: (title: string) => void; db?: Db; projects?: Project[]; commits?: Record<string, ScannedCommit[] | Error>; deployments?: { path: string; deployment: Deployment }[]; emails?: string[]; read?: (p: string, since: number, extra: string[]) => Promise<ScannedCommit[]> };
+type Setup = { bus?: ReturnType<typeof createBus>; notify?: (title: string) => void; db?: Db; projects?: Project[]; commits?: Record<string, ScannedCommit[] | Error>; deployments?: { path: string; deployment: Deployment }[]; emails?: string[]; read?: (p: string, since: number, extra: string[]) => Promise<ScannedCommit[]>; quests?: QuestPools };
 
 function setup(o: Setup = {}) {
   const db = o.db ?? openDb(':memory:');
@@ -45,10 +46,11 @@ function setup(o: Setup = {}) {
       return v ?? [];
     },
     now: () => s.now,
+    questPools: o.quests ?? { day: [], week: [] },
   });
   return { db, s, engine, events, notes, reads, logged };
 }
-const commit = (key: string, at: number): ScannedCommit => ({ key, subject: `c ${key}`, at });
+const commit = (key: string, at: number): ScannedCommit => ({ key, subject: `c ${key}`, at, skills: [] });
 const many = (n: number, at = NOW + 1000) => Array.from({ length: n }, (_, i) => commit(`k${i}`, at + i * 1000));
 
 const dirs: string[] = [];
@@ -498,6 +500,10 @@ describe('achievements', () => {
     ['mission-25', (db) => times(25, { kind: 'mission', tag: 'easy' }, db), (db) => times(24, { kind: 'mission', tag: 'easy' }, db)],
     ['mission-100', (db) => times(100, { kind: 'mission', tag: 'easy' }, db), (db) => times(99, { kind: 'mission', tag: 'easy' }, db)],
     ['mission-boss', (db) => times(1, { kind: 'mission', tag: 'boss' }, db), (db) => times(3, { kind: 'mission', tag: 'hard' }, db)],
+    ['boss-kill-1', (db) => times(1, { kind: 'boss' }, db), () => {}],
+    ['boss-kill-5', (db) => times(5, { kind: 'boss' }, db), (db) => times(4, { kind: 'boss' }, db)],
+    ['quest-10', (db) => times(10, { kind: 'quest' }, db), (db) => times(9, { kind: 'quest' }, db)],
+    ['quest-50', (db) => times(50, { kind: 'quest' }, db), (db) => times(49, { kind: 'quest' }, db)],
     ['deploy-1', (db) => times(1, { kind: 'deploy' }, db), () => {}],
     ['deploy-25', (db) => times(25, { kind: 'deploy' }, db), (db) => times(24, { kind: 'deploy' }, db)],
     ['streak-7', (db) => days(7, db), (db) => days(6, db)],
@@ -544,5 +550,162 @@ describe('achievements', () => {
     await t.engine.sync({ commits: true });
     expect(t.engine.profile().achievements.every((a) => a.unlockedAt === null)).toBe(true);
     expect(t.engine.profile().xp).toBe(0);
+  });
+});
+
+describe('E5b progress', () => {
+  const pool = (metric: QuestDef['metric'], target: number): QuestDef[] => [{ id: 'q', title: 'Quest', metric, target }];
+  const only = (metric: QuestDef['metric'], target: number) => ({ day: pool(metric, target), week: [] });
+  const sk = (key: string, at: number, skills: ScannedCommit['skills'] = []): ScannedCommit => ({ ...commit(key, at), skills });
+  const kinds = (db: Db, kind: string) => repo.xpRecent(db, 100).filter((e) => e.kind === kind);
+
+  it('creates three daily and two weekly quests from the real lists', async () => {
+    const t = setup({ quests: QUEST_POOLS });
+    await t.engine.sync();
+    const q = t.engine.profile().quests;
+    expect(q.filter((x) => x.period === 'day')).toHaveLength(3);
+    expect(q.filter((x) => x.period === 'week')).toHaveLength(2);
+    await t.engine.sync();
+    expect(t.engine.profile().quests).toHaveLength(5);
+  });
+
+  it('pays a quest once and keeps it out of the heatmap', async () => {
+    const t = setup({ quests: only('commits', 2) });
+    await t.engine.sync({ commits: true });
+    t.s.commits['C:/p/a'] = many(2);
+    await t.engine.sync({ commits: true });
+    await t.engine.sync({ commits: true });
+    const p = t.engine.profile();
+    expect(p.xp).toBe(20 + 25);
+    expect(p.quests[0]).toMatchObject({ progress: 2, target: 2, completedAt: NOW });
+    expect(p.heatmap.at(-1)).toMatchObject({ commit: 2, total: 2 });
+    expect(t.notes.map((n) => n.title)).toContain('Quest concluída: Quest');
+  });
+
+  it('lets a commit read today finish the quest of yesterday', async () => {
+    const t = setup({ quests: only('commits', 1) });
+    await t.engine.sync({ commits: true });
+    t.s.now = NOW + DAY;
+    t.s.commits['C:/p/a'] = [commit('late', NOW + 1000)];
+    await t.engine.sync({ commits: true });
+    expect(kinds(t.db, 'quest')).toHaveLength(1);
+    expect(t.engine.profile().quests[0]).toMatchObject({ completedAt: null, progress: 0 });
+  });
+
+  it('lets an old quest expire', async () => {
+    const t = setup({ quests: only('commits', 1) });
+    await t.engine.sync({ commits: true });
+    t.s.now = NOW + 20 * DAY;
+    t.s.commits['C:/p/a'] = [commit('late', NOW + 1000)];
+    await t.engine.sync({ commits: true });
+    expect(kinds(t.db, 'quest')).toHaveLength(0);
+  });
+
+  const boss = (t: ReturnType<typeof setup>, o: Partial<MissionCreate> = {}) => repo.createMission(t.db, { title: 'Chefe', difficulty: 'boss', projectPath: 'C:/p/a', ...o }, NOW + 500);
+
+  it('lowers boss HP with subtasks and commits of its project only', async () => {
+    const t = setup({ projects: [proj('a'), proj('b')] });
+    await t.engine.sync({ commits: true });
+    const m = boss(t);
+    repo.setSubtasks(t.db, m.id, [{ text: 'x', done: true }], NOW);
+    t.s.commits['C:/p/a'] = [commit('a1', NOW + 1000)];
+    t.s.commits['C:/p/b'] = [commit('b1', NOW + 1000)];
+    t.s.now = NOW + 5000;
+    await t.engine.sync({ commits: true });
+    expect(t.engine.profile().bosses).toEqual([{ missionId: m.id, title: 'Chefe', projectPath: 'C:/p/a', hp: 95, maxHp: 125, vulnerable: false }]);
+  });
+
+  it('lets a boss without a project take commits from any project', async () => {
+    const t = setup();
+    await t.engine.sync({ commits: true });
+    boss(t, { projectPath: null });
+    t.s.commits['C:/p/a'] = [commit('a1', NOW + 1000)];
+    t.s.now = NOW + 5000;
+    await t.engine.sync({ commits: true });
+    expect(t.engine.profile().bosses[0].hp).toBe(95);
+  });
+
+  it('pays the bonus once when a boss falls at zero HP', async () => {
+    const t = setup();
+    await t.engine.sync({ commits: true });
+    const m = boss(t);
+    t.s.commits['C:/p/a'] = many(20);
+    t.s.now = NOW + 60_000;
+    await t.engine.sync({ commits: true });
+    expect(t.engine.profile().bosses[0].vulnerable).toBe(true);
+    repo.moveMission(t.db, m.id, 'done', null, NOW + 70_000);
+    await t.engine.sync();
+    await t.engine.sync();
+    expect(kinds(t.db, 'boss')).toHaveLength(1);
+    expect(kinds(t.db, 'boss')[0].amount).toBe(100);
+    expect(t.engine.profile().bosses).toEqual([]);
+    expect(t.engine.profile().achievements.find((a) => a.id === 'boss-kill-1')!.unlockedAt).not.toBeNull();
+  });
+
+  it('pays nothing when a boss is finished with HP left, even if commits come later', async () => {
+    const t = setup();
+    await t.engine.sync({ commits: true });
+    const m = boss(t);
+    repo.moveMission(t.db, m.id, 'done', null, NOW + 1000);
+    await t.engine.sync();
+    t.s.commits['C:/p/a'] = many(20, NOW + 2000);
+    t.s.now = NOW + 60_000;
+    await t.engine.sync({ commits: true });
+    expect(kinds(t.db, 'boss')).toHaveLength(0);
+    expect(kinds(t.db, 'mission')).toHaveLength(1);
+  });
+
+  it('emits an update when only a subtask changed', async () => {
+    const t = setup();
+    await t.engine.sync();
+    const m = boss(t);
+    repo.setSubtasks(t.db, m.id, [{ text: 'x', done: false }], NOW);
+    await t.engine.sync();
+    t.events.length = 0;
+    await t.engine.sync();
+    expect(t.events).toEqual([]);
+    repo.setSubtasks(t.db, m.id, [{ text: 'x', done: true }], NOW);
+    await t.engine.sync();
+    expect(t.events).toEqual([{ type: 'gamification:updated', data: {} }]);
+  });
+
+  it('counts skills from history without paying XP', async () => {
+    const t = setup({ commits: { 'C:/p/a': [sk('h', NOW - DAY, ['docs', 'frontend'])] } });
+    await t.engine.sync({ commits: true });
+    const p = t.engine.profile();
+    expect(p.xp).toBe(0);
+    expect(p.skills.find((s) => s.id === 'docs')).toMatchObject({ points: 1, tier: 0, tierName: null, nextAt: 10 });
+    expect(p.skills).toHaveLength(6);
+  });
+
+  it('fills skills on rows written before E5b', async () => {
+    const t = setup();
+    repo.insertXpEvent(t.db, { sourceKey: 'old', kind: 'commit', tag: null, label: 'x', projectPath: 'C:/p/a', occurredAt: NOW - DAY, day: localDay(NOW - DAY), counted: false, amount: 0 });
+    t.s.commits['C:/p/a'] = [sk('old', NOW - DAY, ['backend'])];
+    await t.engine.sync({ commits: true });
+    expect(t.engine.profile().skills.find((s) => s.id === 'backend')!.points).toBe(1);
+  });
+
+  it('records first tiers in silence and notifies later rises', async () => {
+    const list = (n: number, from = 0) => Array.from({ length: n }, (_, i) => sk(`d${from + i}`, NOW - DAY + from + i, ['docs']));
+    const t = setup({ commits: { 'C:/p/a': list(10) } });
+    await t.engine.sync({ commits: true });
+    expect(repo.skillTiers(t.db).docs).toBe(1);
+    expect(t.notes.filter((n) => n.title.startsWith('Docs'))).toEqual([]);
+    t.s.commits['C:/p/a'] = list(50);
+    await t.engine.sync({ commits: true });
+    expect(t.notes.filter((n) => n.title.startsWith('Docs')).map((n) => n.title)).toEqual(['Docs: Escriba']);
+  });
+
+  it('leaves tiers alone on a sync without a commit read', async () => {
+    const t = setup();
+    await t.engine.sync();
+    expect(repo.skillTiers(t.db)).toEqual({});
+  });
+
+  it('sends the rank index', async () => {
+    const t = setup();
+    await t.engine.sync();
+    expect(t.engine.profile().rankIndex).toBe(0);
   });
 });

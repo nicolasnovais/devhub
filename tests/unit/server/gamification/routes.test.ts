@@ -63,7 +63,7 @@ describe('gamification routes', () => {
     const p = res.json<GamificationProfile>();
     expect(p).toMatchObject({ xp: 0, level: 1, rank: 'Novato' });
     expect(p.heatmap).toHaveLength(365);
-    expect(p.achievements).toHaveLength(17);
+    expect(p.achievements).toHaveLength(21);
   });
 
   it('POST scans real commits and never leaks the author email', async () => {

@@ -428,8 +428,8 @@ export function bossActivity(db: Db, projectPath: string | null, from: number, t
   return { commits: n('commit'), deploys: n('deploy') };
 }
 
-export const fillCommitSkills = (db: Db, sourceKey: string, skills: string): void =>
-  void db.prepare('UPDATE xp_events SET skills = ? WHERE source_key = ? AND skills IS NULL').run(skills, sourceKey);
+export const fillCommitSkills = (db: Db, sourceKey: string, skills: string): boolean =>
+  Number(db.prepare('UPDATE xp_events SET skills = ? WHERE source_key = ? AND skills IS NULL').run(skills, sourceKey).changes) > 0;
 export function skillPoints(db: Db): Record<string, number> {
   const points: Record<string, number> = {};
   for (const r of db.prepare("SELECT skills FROM xp_events WHERE kind = 'commit' AND skills IS NOT NULL").all() as { skills: string }[]) {
