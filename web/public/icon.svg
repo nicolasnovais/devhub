@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <title>DEVHUB OS</title>
+  <path d="M8 8H204L248 52V248H52L8 204Z" fill="#0a0a0d" stroke="#fcee0a" stroke-width="12" stroke-linejoin="miter"/>
+  <g fill="none" stroke-linecap="butt">
+    <circle cx="128" cy="128" r="80" stroke="#fcee0a" stroke-width="16" stroke-dasharray="108 17.66"/>
+    <ellipse cx="128" cy="128" rx="80" ry="30" stroke="#00e5f5" stroke-width="11" transform="rotate(-38 128 128)"/>
+  </g>
+  <circle cx="128" cy="128" r="27" fill="#0a0a0d"/>
+  <circle cx="128" cy="128" r="20" fill="#ff4d6d"/>
+</svg>
