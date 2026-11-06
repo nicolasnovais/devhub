@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
+import { skillsOf, type SkillId } from '../../shared/gamification.ts';
 import { git, GitError } from '../git/run.ts';
 
-export type ScannedCommit = { key: string; subject: string; at: number };
+export type ScannedCommit = { key: string; subject: string; at: number; skills: SkillId[] };
 
 export const commitKey = (email: string, seconds: number, subject: string): string =>
   `commit:${createHash('sha256').update(`${email.toLowerCase()}\0${seconds}\0${subject}`).digest('hex')}`;
@@ -36,16 +37,16 @@ export async function readCommits(path: string, since: number, extra: string[]):
   if (!emails.size) return [];
   let out: string;
   try {
-    out = await git(path, ['--no-optional-locks', 'log', 'HEAD', '--branches', '--tags', '--remotes', '--no-merges', `--since=${new Date(since).toISOString()}`, '--format=%ae%x1f%at%x1f%s%x1e', '--'], { timeoutMs: 30_000 });
+    out = await git(path, ['--no-optional-locks', 'log', 'HEAD', '--branches', '--tags', '--remotes', '--no-merges', `--since=${new Date(since).toISOString()}`, '--name-only', '--format=%x1e%ae%x1f%at%x1f%s%x1f', '--'], { timeoutMs: 30_000 });
   } catch (e) {
     if (noHistory(e)) return [];
     throw e;
   }
   const list: ScannedCommit[] = [];
   for (const row of out.split('\x1e')) {
-    const [email, at, subject] = row.trim().split('\x1f');
+    const [email, at, subject, files] = row.trim().split('\x1f');
     if (!email || !at || !emails.has(email.toLowerCase())) continue;
-    list.push({ key: commitKey(email, Number(at), subject ?? ''), subject: subject ?? '', at: Number(at) * 1000 });
+    list.push({ key: commitKey(email, Number(at), subject ?? ''), subject: subject ?? '', at: Number(at) * 1000, skills: skillsOf((files ?? '').split('\n').map((f) => f.trim()).filter(Boolean)) });
   }
   return list.sort((a, b) => a.at - b.at);
 }

@@ -118,6 +118,40 @@ const MIGRATIONS: string[] = [
    CREATE TABLE achievements_unlocked (id TEXT PRIMARY KEY, unlocked_at INTEGER NOT NULL);
    CREATE TABLE gamification_state (id INTEGER PRIMARY KEY CHECK (id = 1), started_at INTEGER, last_scan_at INTEGER);
    INSERT INTO gamification_state (id) VALUES (1);`,
+  `CREATE TABLE xp_events_new (
+     id INTEGER PRIMARY KEY AUTOINCREMENT,
+     source_key TEXT NOT NULL UNIQUE,
+     kind TEXT NOT NULL CHECK (kind IN ('commit', 'mission', 'deploy', 'quest', 'boss')),
+     tag TEXT,
+     label TEXT NOT NULL,
+     project_key TEXT,
+     project_path TEXT,
+     occurred_at INTEGER NOT NULL,
+     day TEXT NOT NULL,
+     counted INTEGER NOT NULL,
+     amount INTEGER NOT NULL,
+     skills TEXT
+   );
+   INSERT INTO xp_events_new (id, source_key, kind, tag, label, project_key, project_path, occurred_at, day, counted, amount)
+     SELECT id, source_key, kind, tag, label, project_key, project_path, occurred_at, day, counted, amount FROM xp_events;
+   DROP TABLE xp_events;
+   ALTER TABLE xp_events_new RENAME TO xp_events;
+   CREATE INDEX xp_events_day ON xp_events (day);
+   CREATE INDEX xp_events_kind_day ON xp_events (kind, day);
+   CREATE TABLE quests (
+     period_key TEXT NOT NULL,
+     quest_id TEXT NOT NULL,
+     period TEXT NOT NULL,
+     title TEXT NOT NULL,
+     metric TEXT NOT NULL,
+     target INTEGER NOT NULL,
+     xp INTEGER NOT NULL,
+     from_day TEXT NOT NULL,
+     to_day TEXT NOT NULL,
+     completed_at INTEGER,
+     PRIMARY KEY (period_key, quest_id)
+   );
+   CREATE TABLE skill_tiers (skill TEXT PRIMARY KEY, tier INTEGER NOT NULL);`,
 ];
 
 export function openDb(file: string): Db {

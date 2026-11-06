@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { DEFAULT_SETTINGS, type DeployLink, type DraftMeta, type Disk, type FileDraft, type Mission, type MissionColumn, type MissionCreate, type MissionDifficulty, type MissionPatch, type MissionPriority, type MissionSubtask, type Notification, type NotificationKind, type RecentFile, type Sample, type Settings, type WindowRow, type Workspace, type XpEvent } from '../shared/types.ts';
-import type { XpKind } from '../shared/gamification.ts';
+import type { ActivityKind, QuestMetric, QuestPeriod, XpKind } from '../shared/gamification.ts';
 import type { Db } from './db.ts';
 import { sep } from 'node:path';
 import { pathKey } from './paths.ts';
@@ -353,23 +353,26 @@ export function handledTodos(db: Db, path: string): Set<string> {
   return new Set(rows.map((r) => r.hash));
 }
 
-export type NewXpEvent = { sourceKey: string; kind: XpKind; tag: string | null; label: string; projectPath: string | null; occurredAt: number; day: string; counted: boolean; amount: number };
+export type NewXpEvent = { sourceKey: string; kind: XpKind; tag: string | null; label: string; projectPath: string | null; occurredAt: number; day: string; counted: boolean; amount: number; skills?: string | null };
 type XpRow = { id: number; kind: XpKind; tag: string | null; label: string; project_path: string | null; occurred_at: number; amount: number };
+
+/** Quest and boss bonuses pay XP but are not work: they stay out of the heatmap and the streak. */
+const ACTIVITY = "kind IN ('commit', 'mission', 'deploy')";
 
 export const hasXpEvent = (db: Db, key: string): boolean => !!db.prepare('SELECT 1 FROM xp_events WHERE source_key = ?').get(key);
 export function insertXpEvent(db: Db, e: NewXpEvent): boolean {
-  const r = db.prepare('INSERT OR IGNORE INTO xp_events (source_key, kind, tag, label, project_key, project_path, occurred_at, day, counted, amount) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .run(e.sourceKey, e.kind, e.tag, e.label.slice(0, 200), e.projectPath ? pathKey(e.projectPath) : null, e.projectPath, e.occurredAt, e.day, e.counted ? 1 : 0, e.amount);
+  const r = db.prepare('INSERT OR IGNORE INTO xp_events (source_key, kind, tag, label, project_key, project_path, occurred_at, day, counted, amount, skills) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(e.sourceKey, e.kind, e.tag, e.label.slice(0, 200), e.projectPath ? pathKey(e.projectPath) : null, e.projectPath, e.occurredAt, e.day, e.counted ? 1 : 0, e.amount, e.skills ?? null);
   return Number(r.changes) > 0;
 }
-export const xpAwardedOn = (db: Db, kind: XpKind, day: string): number =>
+export const xpAwardedOn = (db: Db, kind: ActivityKind, day: string): number =>
   (db.prepare('SELECT COALESCE(SUM(amount), 0) AS n FROM xp_events WHERE kind = ? AND day = ?').get(kind, day) as { n: number }).n;
 export const xpTotal = (db: Db): number => (db.prepare('SELECT COALESCE(SUM(amount), 0) AS n FROM xp_events').get() as { n: number }).n;
-export const xpHeatmap = (db: Db, from: string) => db.prepare('SELECT day, kind, COUNT(*) AS n FROM xp_events WHERE day >= ? GROUP BY day, kind').all(from) as { day: string; kind: XpKind; n: number }[];
+export const xpHeatmap = (db: Db, from: string) => db.prepare(`SELECT day, kind, COUNT(*) AS n FROM xp_events WHERE day >= ? AND ${ACTIVITY} GROUP BY day, kind`).all(from) as { day: string; kind: ActivityKind; n: number }[];
 export const xpRecent = (db: Db, limit: number): XpEvent[] =>
   (db.prepare('SELECT id, kind, tag, label, project_path, occurred_at, amount FROM xp_events WHERE counted = 1 ORDER BY occurred_at DESC, id DESC LIMIT ?').all(limit) as XpRow[])
     .map((r) => ({ id: r.id, kind: r.kind, tag: r.tag, label: r.label, projectPath: r.project_path, occurredAt: r.occurred_at, amount: r.amount }));
-export const xpCountedDays = (db: Db): string[] => (db.prepare('SELECT DISTINCT day FROM xp_events WHERE counted = 1').all() as { day: string }[]).map((r) => r.day);
+export const xpCountedDays = (db: Db): string[] => (db.prepare(`SELECT DISTINCT day FROM xp_events WHERE counted = 1 AND ${ACTIVITY}`).all() as { day: string }[]).map((r) => r.day);
 export const xpCommitTimes = (db: Db): number[] => (db.prepare("SELECT occurred_at FROM xp_events WHERE counted = 1 AND kind = 'commit'").all() as { occurred_at: number }[]).map((r) => r.occurred_at);
 export function xpCounts(db: Db) {
   const n = (sql: string) => (db.prepare(sql).get() as { n: number }).n;
@@ -379,6 +382,8 @@ export function xpCounts(db: Db) {
     bossMissions: n("SELECT COUNT(*) AS n FROM xp_events WHERE counted = 1 AND kind = 'mission' AND tag = 'boss'"),
     deploys: n("SELECT COUNT(*) AS n FROM xp_events WHERE counted = 1 AND kind = 'deploy'"),
     commitProjects: n("SELECT COUNT(DISTINCT project_key) AS n FROM xp_events WHERE counted = 1 AND kind = 'commit'"),
+    bossKills: n("SELECT COUNT(*) AS n FROM xp_events WHERE kind = 'boss'"),
+    quests: n("SELECT COUNT(*) AS n FROM xp_events WHERE kind = 'quest'"),
   };
 }
 export const listAchievements = (db: Db) => db.prepare('SELECT id, unlocked_at FROM achievements_unlocked').all() as { id: string; unlocked_at: number }[];
@@ -389,3 +394,50 @@ export const gamificationState = (db: Db) => {
 };
 export const startGamification = (db: Db, now: number): void => void db.prepare('UPDATE gamification_state SET started_at = COALESCE(started_at, ?) WHERE id = 1').run(now);
 export const setLastScan = (db: Db, now: number): void => void db.prepare('UPDATE gamification_state SET last_scan_at = ? WHERE id = 1').run(now);
+
+export type QuestRow = { periodKey: string; questId: string; period: QuestPeriod; title: string; metric: QuestMetric; target: number; xp: number; fromDay: string; toDay: string; completedAt: number | null };
+type QuestDbRow = { period_key: string; quest_id: string; period: QuestPeriod; title: string; metric: QuestMetric; target: number; xp: number; from_day: string; to_day: string; completed_at: number | null };
+
+export const insertQuest = (db: Db, q: QuestRow): boolean =>
+  Number(db.prepare('INSERT OR IGNORE INTO quests (period_key, quest_id, period, title, metric, target, xp, from_day, to_day, completed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(q.periodKey, q.questId, q.period, q.title, q.metric, q.target, q.xp, q.fromDay, q.toDay, q.completedAt).changes) > 0;
+/** Quests whose period ends on `day` or later. */
+export const questsFrom = (db: Db, day: string): QuestRow[] =>
+  (db.prepare('SELECT * FROM quests WHERE to_day >= ? ORDER BY from_day, period_key, quest_id').all(day) as QuestDbRow[])
+    .map((r) => ({ periodKey: r.period_key, questId: r.quest_id, period: r.period, title: r.title, metric: r.metric, target: r.target, xp: r.xp, fromDay: r.from_day, toDay: r.to_day, completedAt: r.completed_at }));
+export const completeQuest = (db: Db, periodKey: string, questId: string, now: number): void =>
+  void db.prepare('UPDATE quests SET completed_at = ? WHERE period_key = ? AND quest_id = ?').run(now, periodKey, questId);
+
+const QUEST_SQL: Record<QuestMetric, string> = {
+  commits: "SELECT COUNT(*) AS n FROM xp_events WHERE kind = 'commit'",
+  missions: "SELECT COUNT(*) AS n FROM xp_events WHERE kind = 'mission'",
+  hardMissions: "SELECT COUNT(*) AS n FROM xp_events WHERE kind = 'mission' AND tag IN ('hard', 'boss')",
+  deploys: "SELECT COUNT(*) AS n FROM xp_events WHERE kind = 'deploy'",
+  commitProjects: "SELECT COUNT(DISTINCT project_key) AS n FROM xp_events WHERE kind = 'commit'",
+  activeDays: `SELECT COUNT(DISTINCT day) AS n FROM xp_events WHERE ${ACTIVITY}`,
+};
+/** Capped events count: the work happened even when it paid no XP. */
+export const questProgress = (db: Db, metric: QuestMetric, from: string, to: string): number =>
+  (db.prepare(`${QUEST_SQL[metric]} AND counted = 1 AND day BETWEEN ? AND ?`).get(from, to) as { n: number }).n;
+
+/** Counted commits and deploys in a time span. A null project means any project. */
+export function bossActivity(db: Db, projectPath: string | null, from: number, to: number): { commits: number; deploys: number } {
+  const scope = projectPath ? 'AND project_key = ?' : '';
+  const args = projectPath ? [from, to, pathKey(projectPath)] : [from, to];
+  const n = (kind: string) => (db.prepare(`SELECT COUNT(*) AS n FROM xp_events WHERE kind = '${kind}' AND counted = 1 AND occurred_at BETWEEN ? AND ? ${scope}`).get(...args) as { n: number }).n;
+  return { commits: n('commit'), deploys: n('deploy') };
+}
+
+export const fillCommitSkills = (db: Db, sourceKey: string, skills: string): void =>
+  void db.prepare('UPDATE xp_events SET skills = ? WHERE source_key = ? AND skills IS NULL').run(skills, sourceKey);
+export function skillPoints(db: Db): Record<string, number> {
+  const points: Record<string, number> = {};
+  for (const r of db.prepare("SELECT skills FROM xp_events WHERE kind = 'commit' AND skills IS NOT NULL").all() as { skills: string }[]) {
+    for (const s of JSON.parse(r.skills) as string[]) points[s] = (points[s] ?? 0) + 1;
+  }
+  return points;
+}
+export const skillTiers = (db: Db): Record<string, number> =>
+  Object.fromEntries((db.prepare('SELECT skill, tier FROM skill_tiers').all() as { skill: string; tier: number }[]).map((r) => [r.skill, r.tier]));
+export const setSkillTier = (db: Db, skill: string, tier: number): void =>
+  void db.prepare('INSERT INTO skill_tiers (skill, tier) VALUES (?, ?) ON CONFLICT (skill) DO UPDATE SET tier = excluded.tier').run(skill, tier);

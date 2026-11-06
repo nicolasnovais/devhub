@@ -110,3 +110,17 @@ describe('readCommits with real git edge cases', () => {
     expect((await readCommits(r.dir, new Date('2019-01-01').getTime(), [])).map((c) => c.subject)).toContain('ancient');
   });
 });
+
+describe('commit skills', () => {
+  it('reads the branches each commit touched', async () => {
+    r = makeRepo();
+    r.write('a.css', 'a{}\n');
+    r.write('README.md', '# x\n');
+    r.sh('add', '-A');
+    r.sh('commit', '-qm', 'style and docs');
+    r.sh('commit', '--allow-empty', '-qm', 'nothing | with pipe');
+    const list = await readCommits(r.dir, none, []);
+    expect(list.find((c) => c.subject === 'style and docs')!.skills.sort()).toEqual(['docs', 'frontend']);
+    expect(list.find((c) => c.subject === 'nothing | with pipe')!.skills).toEqual([]);
+  });
+});

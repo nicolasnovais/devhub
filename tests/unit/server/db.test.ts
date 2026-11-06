@@ -16,7 +16,7 @@ describe('openDb', () => {
     const file = join(mkdtempSync(join(tmpdir(), 'devhub-db-')), 'devhub.db');
     openDb(file).close();
     const db = openDb(file);
-    expect(db.prepare('SELECT version FROM schema_version').get()).toEqual({ version: 6 });
+    expect(db.prepare('SELECT version FROM schema_version').get()).toEqual({ version: 7 });
     expect(db.prepare('SELECT COUNT(*) AS n FROM workspaces').get()).toEqual({ n: 1 });
   });
 });
