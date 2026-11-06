@@ -1,4 +1,5 @@
 import type { WsEvent } from '../../../shared/types.ts';
+import { useClaude } from '../claude/store.ts';
 import { useDeploy } from '../deploy/store.ts';
 import { useGit } from '../git/store.ts';
 import { setFilesSender, useFiles } from '../files/store.ts';
@@ -32,6 +33,9 @@ export function handleEvent(e: WsEvent): void {
     case 'missions:updated':
       void useMissions.getState().load();
       break;
+    case 'claude:event':
+      useClaude.getState().event(e.data);
+      break;
     case 'gamification:updated':
       void useProfile.getState().load();
       break;
@@ -60,6 +64,7 @@ export function startLive(): () => void {
       useFiles.getState().resend();
       // gamification:updated is not replayed, so anything missed while offline is read again.
       void useProfile.getState().load();
+      void useClaude.getState().load();
     }
   });
   setFilesSender((m) => conn.send(m));

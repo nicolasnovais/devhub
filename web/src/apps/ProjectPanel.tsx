@@ -9,6 +9,7 @@ import { gitBits, projectPorts, scriptRunning, STACK_LABEL } from '../projects/f
 import { samePath, useProjects } from '../projects/store.ts';
 import { usePty } from '../pty/store.ts';
 import { useTelemetry } from '../telemetry/store.ts';
+import { openClaude } from '../claude/open.ts';
 import { newTerminalTab, runScript } from '../terminal/actions.ts';
 import { requestClose } from '../wm/guards.ts';
 import { useWm } from '../wm/store.ts';
@@ -123,6 +124,7 @@ export function ProjectPanelApp({ winId }: { winId: string }) {
         {p.hasGit && <button className="btn ghost" onClick={() => openGit(p.path)}>Git</button>}
         <button className="btn ghost" onClick={attempt(() => api.openExternal(p.path, 'explorer'), 'Não foi possível abrir a pasta')}>Pasta</button>
         <button className="btn ghost" onClick={() => void newTerminalTab({ cwd: p.path, projectPath: p.path })}>+ Terminal</button>
+        <button className="btn ghost" onClick={() => void openClaude(p.path)}>Abrir Claude aqui</button>
       </div>
     </div>
   );

@@ -578,3 +578,29 @@ h1, h2, h3 { font-family: var(--head); font-weight: 600; }
 .skill-nodes li { padding-left: 14px; border-left: 2px solid var(--line); }
 .skill-nodes li.on { color: var(--y); border-left-color: var(--y); }
 .profile .btn:disabled { opacity: 0.5; cursor: default; }
+
+.claude { display: grid; grid-template-columns: 240px 1fr; gap: 12px; height: 100%; min-height: 0; }
+.claude-side { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.claude-side select { padding: 6px; color: var(--txt); background: var(--card2); border: 1px solid var(--line); font: inherit; font-size: 13px; }
+.claude-side ul { flex: 1; min-height: 0; overflow-y: auto; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.claude-side li { display: grid; grid-template-columns: 1fr auto; background: var(--card2); border: 1px solid var(--line); }
+.claude-side li.on { border-color: var(--y); }
+.claude-side li button:first-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 6px 8px; color: var(--txt); text-align: left; background: none; border: 0; font: inherit; font-size: 13px; cursor: pointer; }
+.claude-side li b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.claude-del { width: 28px; color: var(--sub); background: none; border: 0; font-size: 16px; cursor: pointer; }
+.claude-main { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; }
+.claude-chat { flex: 1; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.claude-log { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 6px; }
+.claude-user { align-self: flex-end; max-width: 80%; padding: 8px 10px; white-space: pre-wrap; background: var(--card2); border: 1px solid rgba(0, 229, 245, 0.4); }
+.claude-md { font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.claude-md pre { overflow-x: auto; padding: 8px; background: #000; border: 1px solid var(--line); }
+.claude-tool { display: flex; gap: 8px; font-size: 13px; color: var(--sub); }
+.claude-tool b { color: var(--cyan); } .claude-tool span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.claude-tool.denied i { color: var(--red); } .claude-tool.approved i { color: var(--y); }
+.claude-error { color: var(--red); font-size: 13px; }
+.claude-approval { display: flex; flex-direction: column; gap: 8px; padding: 10px; background: var(--card2); border: 1px solid var(--y); }
+.claude-approval h4 { margin: 0; color: var(--y); }
+.claude-approval pre { max-height: 240px; overflow: auto; padding: 8px; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; background: #000; border: 1px solid var(--line); }
+.claude-approval div { display: flex; gap: 6px; flex-wrap: wrap; }
+.claude-compose { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.claude-compose textarea { padding: 8px; color: var(--txt); background: var(--card2); border: 1px solid var(--line); font: inherit; font-size: 14px; resize: vertical; }

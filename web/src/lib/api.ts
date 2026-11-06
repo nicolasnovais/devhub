@@ -1,4 +1,4 @@
-import type { GamificationProfile, Mission, MissionColumn, MissionCreate, MissionPatch, TodoList, BatchResult, DeployLink, DeploymentsInfo, GitBranch, GitCommit, GitCommitDetail, GitDiff, GitOutput, GitStatus, MigrationsInfo, PushPreview, TokenInfo, VercelProject, Eol, FileDraft, FileEntry, FilesInfo, FileStat, FileText, Health, HistoryRange, NamesResult, Notification, NotificationKind, Project, ProjectsState, PtySessionInfo, RecentFile, Sample, Settings, ShellId, ShellOption, SystemInfo, WindowRow, Workspace } from '../../../shared/types.ts';
+import type { ClaudeChat, ClaudeChatDetail, ClaudeDecision, GamificationProfile, Mission, MissionColumn, MissionCreate, MissionPatch, TodoList, BatchResult, DeployLink, DeploymentsInfo, GitBranch, GitCommit, GitCommitDetail, GitDiff, GitOutput, GitStatus, MigrationsInfo, PushPreview, TokenInfo, VercelProject, Eol, FileDraft, FileEntry, FilesInfo, FileStat, FileText, Health, HistoryRange, NamesResult, Notification, NotificationKind, Project, ProjectsState, PtySessionInfo, RecentFile, Sample, Settings, ShellId, ShellOption, SystemInfo, WindowRow, Workspace } from '../../../shared/types.ts';
 
 export class ApiError extends Error {
   status: number;
@@ -114,6 +114,13 @@ export const api = {
   unmarkMigration: (path: string, file: string) => req<void>('DELETE', '/api/deploy/migrations/mark', { path, file }),
   gamificationProfile: () => req<GamificationProfile>('GET', '/api/gamification/profile'),
   gamificationSync: () => req<GamificationProfile>('POST', '/api/gamification/sync'),
+  claudeChats: () => req<ClaudeChat[]>('GET', '/api/claude/chats'),
+  claudeChat: (id: string) => req<ClaudeChatDetail>('GET', `/api/claude/chats/${id}`),
+  claudeCreate: (projectPath: string) => req<ClaudeChat>('POST', '/api/claude/chats', { projectPath }),
+  claudeSend: (id: string, text: string) => req<{ ok: true }>('POST', `/api/claude/chats/${id}/messages`, { text }),
+  claudeDecide: (id: string, requestId: string, decision: ClaudeDecision) => req<{ ok: true }>('POST', `/api/claude/chats/${id}/approval`, { requestId, decision }),
+  claudeStop: (id: string) => req<{ stopped: boolean }>('POST', `/api/claude/chats/${id}/stop`),
+  claudeRemove: (id: string) => req<{ ok: true }>('DELETE', `/api/claude/chats/${id}`),
   missions: (archived: boolean) => req<Mission[]>('GET', `/api/missions?archived=${archived ? 1 : 0}`),
   createMission: (m: MissionCreate) => req<Mission>('POST', '/api/missions', m),
   patchMission: (id: number, p: MissionPatch) => req<Mission>('PATCH', `/api/missions/${id}`, p),

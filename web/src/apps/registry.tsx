@@ -5,6 +5,7 @@ import { GitApp } from './Git.tsx';
 import type { IconName } from './icons.tsx';
 import { MissionsApp } from './Missions.tsx';
 import { NotificationsApp } from './Notifications.tsx';
+import { ClaudeApp } from './Claude.tsx';
 import { makePlaceholder } from './Placeholder.tsx';
 import { ProfileApp } from './Profile.tsx';
 import { ProjectPanelApp } from './ProjectPanel.tsx';
@@ -47,7 +48,7 @@ export const APPS: AppDef[] = [
   { id: 'git', title: 'Git & Deploy', icon: 'branch', stage: 'E4', singleton: true, size: { w: 0.72, h: 0.82 }, component: GitApp },
   { id: 'missoes', title: 'Missões', icon: 'list', stage: 'E4', singleton: true, size: { w: 0.78, h: 0.82 }, component: MissionsApp },
   { id: 'perfil', title: 'Perfil', icon: 'user', stage: 'E5', singleton: true, size: { w: 0.62, h: 0.84 }, component: ProfileApp },
-  future('claude', 'Claude', 'spark', 'E6', ['conversar com o Claude dentro do OS', 'receber comandos de voz (Jarvis)']),
+  { id: 'claude', title: 'Claude', icon: 'spark', stage: 'E6', singleton: true, size: { w: 0.7, h: 0.82 }, component: ClaudeApp },
 ];
 
 export const appById = (id: string): AppDef | undefined => APPS.find((a) => a.id === id);
