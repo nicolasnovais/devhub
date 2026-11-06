@@ -310,11 +310,14 @@ export type MissionPatch = Partial<MissionFields>;
 export type TodoItem = { hash: string; file: string; line: number; col: number; text: string };
 export type TodoList = { todos: TodoItem[]; truncated: boolean };
 
-export type XpEvent = { id: number; kind: 'commit' | 'mission' | 'deploy'; tag: string | null; label: string; projectPath: string | null; occurredAt: number; amount: number };
+export type XpEvent = { id: number; kind: 'commit' | 'mission' | 'deploy' | 'quest' | 'boss'; tag: string | null; label: string; projectPath: string | null; occurredAt: number; amount: number };
 export type HeatmapDay = { day: string; commit: number; mission: number; deploy: number; total: number };
 export type AchievementView = { id: string; name: string; description: string; progress: number; target: number; unlockedAt: number | null };
+export type QuestView = { id: string; period: 'day' | 'week'; title: string; progress: number; target: number; xp: number; endsOn: string; completedAt: number | null };
+export type BossView = { missionId: number; title: string; projectPath: string | null; hp: number; maxHp: number; vulnerable: boolean };
+export type SkillView = { id: string; name: string; points: number; tier: number; tierName: string | null; nextAt: number | null; tiers: string[] };
 export type GamificationProfile = {
-  xp: number; level: number; rank: string; levelStartXp: number; nextLevelXp: number;
+  xp: number; level: number; rank: string; rankIndex: number; quests: QuestView[]; bosses: BossView[]; skills: SkillView[]; levelStartXp: number; nextLevelXp: number;
   streak: number; bestStreak: number; heatmap: HeatmapDay[]; recent: XpEvent[]; achievements: AchievementView[];
   startedAt: number | null; lastScanAt: number | null; emailsConfigured: number;
   scanErrors: { project: string; message: string }[];
