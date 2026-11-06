@@ -104,7 +104,9 @@ O pedido espera sem limite de tempo, até a decisão ou Parar. Reiniciar o servi
 
 O modo de permissão é sempre `default`. Regras `allow` do próprio Claude Code, em `settings.json`, valem antes do cartão; hoje não existe nenhuma.
 
-O cartão mostra o comando completo de `Bash` e o caminho e o diff de `Edit` e `Write`.
+O Claude Code roda sozinho os comandos que considera só leitura, sem chamar `canUseTool`. Um hook `PreToolUse` com `permissionDecision: 'ask'` manda `Bash` e `PowerShell` para o cartão mesmo assim.
+
+O cartão mostra o comando completo de `Bash` e `PowerShell` e o caminho e o diff de `Edit` e `Write`.
 
 ### 3.6 Erros
 

@@ -2,12 +2,13 @@ import { randomUUID } from 'node:crypto';
 import type { ClaudeApproval, ClaudeChat, ClaudeChatDetail, ClaudeDecision, ClaudeEvent, ClaudeMessage, ClaudeState, ClaudeTool, WsEvent } from '../../shared/types.ts';
 import type { Db } from '../db.ts';
 import * as repo from '../repo.ts';
-import { AUTO_TOOLS, CHAT_TOOLS, describeTool } from './permissions.ts';
+import { AUTO_TOOLS, CHAT_TOOLS, SHELL_TOOLS, describeTool } from './permissions.ts';
 
 const MAX_RUNNING = 3;
 const TITLE_LENGTH = 60;
 const DENIED = 'Negado pelo usuário.';
 
+type HookAnswer = { hookSpecificOutput: { hookEventName: 'PreToolUse'; permissionDecision: 'ask' } };
 export type ToolAnswer = { behavior: 'allow'; updatedInput: Record<string, unknown> } | { behavior: 'deny'; message: string };
 export type QueryArgs = {
   prompt: string;
@@ -18,6 +19,7 @@ export type QueryArgs = {
     permissionMode: 'default';
     settingSources: ('user' | 'project')[];
     allowedTools: string[];
+    hooks: { PreToolUse: { matcher: string; hooks: (() => Promise<HookAnswer>)[] }[] };
     abortController: AbortController;
     canUseTool(name: string, input: Record<string, unknown>, o: { signal: AbortSignal }): Promise<ToolAnswer>;
   };
@@ -41,6 +43,11 @@ type SdkMessage = {
   type: string; subtype?: string; session_id?: string; is_error?: boolean;
   event?: { type: string; delta?: { type: string; text?: string } };
   message?: { content?: SdkBlock[] | string };
+};
+
+/** Claude Code runs commands it judges read-only without calling canUseTool. This hook sends them to the card too. */
+const ASK_FOR_COMMANDS: QueryArgs['options']['hooks'] = {
+  PreToolUse: [{ matcher: SHELL_TOOLS.join('|'), hooks: [async () => ({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask' } })] }],
 };
 
 /** Fixed pt-BR text. The raw message stays in the server log. */
@@ -119,7 +126,7 @@ export function createClaudeManager(d: ClaudeDeps) {
         prompt,
         options: {
           cwd, ...(resume ? { resume } : {}), includePartialMessages: true, permissionMode: 'default', settingSources: ['user', 'project'],
-          allowedTools: [...AUTO_TOOLS], abortController: l.abort, canUseTool: canUseTool(id, l),
+          allowedTools: [...AUTO_TOOLS], hooks: ASK_FOR_COMMANDS, abortController: l.abort, canUseTool: canUseTool(id, l),
         },
       });
       for await (const m of stream) handle(id, l, m as SdkMessage);

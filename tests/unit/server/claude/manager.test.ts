@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createClaudeManager, type ClaudeQuery, type QueryArgs } from '../../../../server/claude/manager.ts';
-import { AUTO_TOOLS, describeTool } from '../../../../server/claude/permissions.ts';
+import { AUTO_TOOLS, SHELL_TOOLS, describeTool } from '../../../../server/claude/permissions.ts';
 import { openDb, type Db } from '../../../../server/db.ts';
 import * as repo from '../../../../server/repo.ts';
 import type { ClaudeApproval, ClaudeEvent, WsEvent } from '../../../../shared/types.ts';
@@ -275,8 +275,43 @@ describe('chats', () => {
 describe('describeTool', () => {
   it('shows the full command and the edit', () => {
     expect(describeTool('Bash', { command: 'npm test -- --run' })).toEqual({ summary: 'npm test -- --run', detail: 'npm test -- --run' });
+    expect(describeTool('PowerShell', { command: 'git status\ngit log', description: 'x' })).toEqual({ summary: 'git status', detail: 'git status\ngit log' });
     expect(describeTool('Edit', { file_path: 'a.ts', old_string: 'x', new_string: 'y' }).detail).toBe('a.ts\n- x\n+ y');
     expect(describeTool('Write', { file_path: 'a.ts', content: 'oi' })).toEqual({ summary: 'a.ts', detail: 'a.ts\noi' });
     expect(describeTool('Outro', { a: 1 }).detail).toBe('{"a":1}');
+  });
+});
+
+describe('shell commands', () => {
+  it('sends every shell command to the approval card, even one the CLI calls read-only', async () => {
+    const m = setup(async function* () { yield init(); yield done; });
+    const c = m.create(P);
+    m.send(c.id, 'oi');
+    await until(() => m.detail(c.id)!.chat.state === 'idle' && calls.length === 1);
+    const [matcher] = calls[0].options.hooks.PreToolUse;
+    expect(new RegExp(`^(${matcher.matcher})$`).test('PowerShell')).toBe(true);
+    expect(new RegExp(`^(${matcher.matcher})$`).test('Bash')).toBe(true);
+    expect(new RegExp(`^(${matcher.matcher})$`).test('Read')).toBe(false);
+    expect(await matcher.hooks[0]()).toEqual({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask' } });
+  });
+
+  it('never offers a whole-chat approval for a shell command', async () => {
+    for (const tool of SHELL_TOOLS) {
+      const gate = hold();
+      const m = setup(async function* (a) {
+        yield init();
+        await a.options.canUseTool(tool, { command: 'git status' }, { signal: a.options.abortController.signal });
+        gate.open();
+        yield done;
+      });
+      const c = m.create(P);
+      m.send(c.id, 'oi');
+      await until(() => approvalOf(m, c.id) !== null);
+      const a = approvalOf(m, c.id)!;
+      expect(a).toMatchObject({ tool, summary: 'git status', detail: 'git status', allowChat: false });
+      expect(m.decide(c.id, a.requestId, 'chat')).toBe('invalid');
+      m.decide(c.id, a.requestId, 'deny');
+      await gate.wait;
+    }
   });
 });
