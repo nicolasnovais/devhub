@@ -38,7 +38,7 @@ const ev = (data: Parameters<ReturnType<typeof useClaude.getState>['event']>[0])
 describe('Claude console', () => {
   it('lists chats and opens one', async () => {
     render(<ClaudeApp winId="w" />);
-    fireEvent.click(await screen.findByRole('button', { name: /^Conversa alpha/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Conversa\s*alpha/ }));
     await waitFor(() => expect(api.claudeChat).toHaveBeenCalledWith('c1'));
     expect(await screen.findByLabelText('Mensagem para o Claude')).toBeTruthy();
   });

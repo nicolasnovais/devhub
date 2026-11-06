@@ -1,3 +1,4 @@
+import { Jarvis } from '../jarvis/Jarvis.tsx';
 import { CommandPalette } from '../actions/CommandPalette.tsx';
 import { useFileActions } from '../files/actions.ts';
 import { Toasts } from '../notify/Toasts.tsx';
@@ -22,6 +23,7 @@ export function Shell() {
       <Sweep />
       <Toasts />
       <CommandPalette />
+      <Jarvis />
       <ConnectionOverlay />
     </div>
   );

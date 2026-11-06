@@ -6,7 +6,6 @@ import type { IconName } from './icons.tsx';
 import { MissionsApp } from './Missions.tsx';
 import { NotificationsApp } from './Notifications.tsx';
 import { ClaudeApp } from './Claude.tsx';
-import { makePlaceholder } from './Placeholder.tsx';
 import { ProfileApp } from './Profile.tsx';
 import { ProjectPanelApp } from './ProjectPanel.tsx';
 import { ProjectsApp } from './Projects.tsx';
@@ -31,9 +30,6 @@ export type AppDef = {
   dock?: boolean;
 };
 
-const future = (id: string, title: string, icon: IconName, stage: Stage, teaser: string[]): AppDef => ({
-  id, title, icon, stage, singleton: true, future: true, size: { w: 0.4, h: 0.5 }, component: makePlaceholder(title, stage, teaser),
-});
 
 export const APPS: AppDef[] = [
   { id: 'settings', title: 'Configurações', icon: 'settings', stage: 'E1', singleton: true, size: { w: 0.42, h: 0.72 }, component: SettingsApp },

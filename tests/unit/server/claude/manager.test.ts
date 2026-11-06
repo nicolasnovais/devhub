@@ -80,7 +80,7 @@ describe('turns', () => {
     await until(() => m.detail(c.id)!.chat.state === 'idle');
     m.send(c.id, 'dois');
     await until(() => calls.length === 2 && m.detail(c.id)!.chat.state === 'idle');
-    expect(calls[0].options).toMatchObject({ cwd: P, includePartialMessages: true, settingSources: ['user', 'project'] });
+    expect(calls[0].options).toMatchObject({ cwd: P, includePartialMessages: true, permissionMode: 'default', settingSources: ['user', 'project'] });
     expect(calls[0].options.resume).toBeUndefined();
     expect(calls[1].options.resume).toBe('sess');
     expect(calls[0].options.allowedTools).toEqual([...AUTO_TOOLS]);

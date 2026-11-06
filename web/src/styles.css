@@ -604,3 +604,7 @@ h1, h2, h3 { font-family: var(--head); font-weight: 600; }
 .claude-approval div { display: flex; gap: 6px; flex-wrap: wrap; }
 .claude-compose { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
 .claude-compose textarea { padding: 8px; color: var(--txt); background: var(--card2); border: 1px solid var(--line); font: inherit; font-size: 14px; resize: vertical; }
+
+.jarvis-strip { position: fixed; top: 76px; left: 50%; z-index: 9000; max-width: min(720px, 80vw); padding: 8px 16px; color: var(--txt); font-size: 14px; text-align: center; background: rgba(10, 10, 13, 0.92); border: 1px solid var(--line); transform: translateX(-50%); }
+.jarvis-strip.listening { border-color: var(--cyan); }
+.chip.mic.on { color: #000; background: var(--cyan); }

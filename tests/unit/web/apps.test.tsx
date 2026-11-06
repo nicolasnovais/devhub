@@ -36,11 +36,8 @@ describe('apps registry', () => {
     expect(a.future).toBeFalsy();
   });
 
-  it('renders placeholders that announce their delivery', () => {
-    const files = appById('claude')!;
-    const C = files.component;
-    render(<C winId="w" />);
-    expect(screen.getByText('Chega na E6')).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Claude' })).toBeTruthy();
+  it('has no placeholder left', () => {
+    expect(APPS.some((a) => a.future)).toBe(false);
+    expect(appById('claude')).toMatchObject({ stage: 'E6', singleton: true });
   });
 });

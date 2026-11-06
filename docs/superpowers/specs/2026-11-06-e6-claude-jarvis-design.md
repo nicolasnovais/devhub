@@ -102,6 +102,8 @@ Qualquer outra ferramenta chega ao `canUseTool`, que cria um pedido pendente, em
 
 O pedido espera sem limite de tempo, até a decisão ou Parar. Reiniciar o servidor nega qualquer pendente, porque o turno morre com ele.
 
+O modo de permissão é sempre `default`. Regras `allow` do próprio Claude Code, em `settings.json`, valem antes do cartão; hoje não existe nenhuma.
+
 O cartão mostra o comando completo de `Bash` e o caminho e o diff de `Edit` e `Write`.
 
 ### 3.6 Erros

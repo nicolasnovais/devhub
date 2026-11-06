@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { ClaudeChatDetail } from '../../../shared/types.ts';
 import { APPS } from '../apps/registry.tsx';
 import { useClaude } from '../claude/store.ts';
 import { useProfile } from '../profile/store.ts';
@@ -63,22 +64,30 @@ async function ask(text: string, say: (t: string) => void, set: (p: Partial<Jarv
   if (!(await claude.send(text))) return say('Não consegui enviar para o Claude.');
   set({ status: 'working' });
   let warned = false;
+  // The state event can arrive before or after the HTTP answer, so idle alone does not mean finished.
+  let started = false;
   stopWatching?.();
-  const off = useClaude.subscribe((s) => {
-    const d = s.detail;
+  const replies = (d: ClaudeChatDetail) => d.messages.filter((m) => m.id > lastBefore && m.kind !== 'user' && m.kind !== 'tool');
+  const check = (d: ClaudeChatDetail | null) => {
     if (!d || d.chat.id !== id) return;
     if (d.approval && !warned) {
       warned = true;
       say(NEEDS_APPROVAL);
       set({ status: 'working' });
     }
-    if (d.chat.state !== 'idle') return;
+    if (d.chat.state !== 'idle') {
+      started = true;
+      return;
+    }
+    if (!started && replies(d).length === 0) return;
     off();
     stopWatching = null;
-    const answer = d.messages.filter((m) => m.id > lastBefore && m.kind !== 'user' && m.kind !== 'tool').at(-1);
+    const answer = replies(d).at(-1);
     say(answer ? speakable(answer.body) || 'Pronto.' : 'Pronto.');
-  });
+  };
+  const off = useClaude.subscribe((s) => check(s.detail));
   stopWatching = off;
+  check(useClaude.getState().detail);
 }
 
 export const useJarvis = create<JarvisStore>((set, get) => ({

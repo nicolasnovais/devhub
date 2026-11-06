@@ -15,6 +15,7 @@ export type QueryArgs = {
     cwd: string;
     resume?: string;
     includePartialMessages: true;
+    permissionMode: 'default';
     settingSources: ('user' | 'project')[];
     allowedTools: string[];
     abortController: AbortController;
@@ -117,7 +118,7 @@ export function createClaudeManager(d: ClaudeDeps) {
       const stream = d.query({
         prompt,
         options: {
-          cwd, ...(resume ? { resume } : {}), includePartialMessages: true, settingSources: ['user', 'project'],
+          cwd, ...(resume ? { resume } : {}), includePartialMessages: true, permissionMode: 'default', settingSources: ['user', 'project'],
           allowedTools: [...AUTO_TOOLS], abortController: l.abort, canUseTool: canUseTool(id, l),
         },
       });

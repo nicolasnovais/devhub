@@ -155,6 +155,13 @@ export function SettingsApp(_props: { winId?: string }) {
   return (
     <div className="app settings">
       <section>
+        <h3>Voz</h3>
+        <label className="row"><input type="checkbox" checked={settings.voiceEnabled} onChange={(e) => update({ voiceEnabled: e.target.checked })} /> Ligar o Jarvis (segure F8 para falar)</label>
+        <label className="row"><input type="checkbox" checked={settings.voiceSpeak} disabled={!settings.voiceEnabled} onChange={(e) => update({ voiceSpeak: e.target.checked })} /> Ler respostas em voz alta</label>
+        <p className="sub">O áudio vai para os servidores do Google enquanto o microfone está aberto.</p>
+      </section>
+
+      <section>
         <h3>Visual 3D</h3>
         <div className="choices">
           {QUALITY.map((q) => (
