@@ -102,6 +102,16 @@ describe('microphone', () => {
     expect(useJarvis.getState().status).toBe('idle');
   });
 
+  it('keeps F8 away from the app under it', () => {
+    render(<Jarvis />);
+    const seen = vi.fn();
+    document.body.addEventListener('keydown', seen);
+    fireEvent.keyDown(document.body, { key: 'F8' });
+    document.body.removeEventListener('keydown', seen);
+    expect(seen).not.toHaveBeenCalled();
+    fireEvent.keyUp(document.body, { key: 'F8' });
+  });
+
   it('stays closed with voice off', () => {
     voice(false);
     render(<Jarvis />);

@@ -150,8 +150,8 @@ describe('E5b ledger', () => {
     const file = join(dir, 'x.db');
     const old = openDb(file);
     repo.insertXpEvent(old, ev({ sourceKey: 'keep' }));
-    old.exec('ALTER TABLE xp_events RENAME TO xp_events_e5b; CREATE TABLE xp_events AS SELECT id, source_key, kind, tag, label, project_key, project_path, occurred_at, day, counted, amount FROM xp_events_e5b; DROP TABLE xp_events_e5b; DROP TABLE quests; DROP TABLE skill_tiers;');
-    old.prepare('UPDATE schema_version SET version = version - 1').run();
+    old.exec('ALTER TABLE xp_events RENAME TO xp_events_e5b; CREATE TABLE xp_events AS SELECT id, source_key, kind, tag, label, project_key, project_path, occurred_at, day, counted, amount FROM xp_events_e5b; DROP TABLE xp_events_e5b; DROP TABLE quests; DROP TABLE skill_tiers; DROP TABLE claude_messages; DROP TABLE claude_chats;');
+    old.prepare('UPDATE schema_version SET version = 6').run();
     old.close();
     const next = openDb(file);
     expect(repo.hasXpEvent(next, 'keep')).toBe(true);

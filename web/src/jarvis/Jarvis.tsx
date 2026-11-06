@@ -14,10 +14,14 @@ export function Jarvis() {
     const down = (e: KeyboardEvent) => {
       if (e.key !== 'F8') return;
       e.preventDefault();
+      // Capture runs first: without this the terminal also receives the key.
+      e.stopPropagation();
       if (!e.repeat) useJarvis.getState().start();
     };
     const up = (e: KeyboardEvent) => {
-      if (e.key === 'F8') useJarvis.getState().finish();
+      if (e.key !== 'F8') return;
+      e.stopPropagation();
+      useJarvis.getState().finish();
     };
     addEventListener('keydown', down, true);
     addEventListener('keyup', up, true);

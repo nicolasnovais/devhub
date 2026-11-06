@@ -7,8 +7,15 @@ import { useProjects } from '../projects/store.ts';
 const folder = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
 const RESULT: Record<ClaudeTool['result'], string> = { auto: 'leitura', approved: 'aprovado', denied: 'negado' };
 
+/** An image loads by itself, so text planted in a project could send data out through its URL. Only the alt text stays. */
+export function withoutImages(html: string): string {
+  const doc = new DOMParser().parseFromString(`<div>${html}</div>`, 'text/html');
+  for (const img of doc.querySelectorAll('img')) img.replaceWith(doc.createTextNode(img.getAttribute('alt') ?? ''));
+  return doc.body.firstElementChild!.innerHTML;
+}
+
 function Text({ md, dir }: { md: string; dir: string }) {
-  const html = useMemo(() => renderMarkdown(md, dir), [md, dir]);
+  const html = useMemo(() => withoutImages(renderMarkdown(md, dir)), [md, dir]);
   return <div className="claude-md" dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
